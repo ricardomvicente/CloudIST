@@ -13,7 +13,7 @@
 
 typedef struct {
   char **paths;
-  int size;
+  size_t size;
 } FileList;
 
 
