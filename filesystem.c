@@ -11,11 +11,6 @@
 #include <unistd.h>
 #include <dirent.h>
 
-typedef struct {
-  char **paths;
-  size_t size;
-} FileList;
-
 
 int path_exists(const char *path){
   struct stat st;
