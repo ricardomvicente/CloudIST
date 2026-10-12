@@ -3,7 +3,6 @@
 
 #include <stddef.h>
 #include <dirent.h>
-#include "datacenter.h"
 
 /**
  * Checks whether a path exists and is a directory.
