@@ -1,10 +1,118 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <fcntl.h> 			// O_RDONLY
+#include <dirent.h>
 
 #include "parser.h"
 #include "datacenter.h"
+#include "filesystem.h"
 #include "constants.h"
+
+
+static int process_file(int fd, DataCenter *dc) {
+  while(1){
+		switch (get_next_command(fd)){
+			case CMD_DEFINE: {
+				VMType vmtype;
+
+				if (parse_define(fd, &vmtype) != 0) {
+					fprintf(stderr, "Invalid define command. See H (help) for usage.\n");
+					continue;
+				}
+
+				if(datacenter_define_VM(dc, &vmtype) != 0){
+					fprintf(stderr, "Failed to define VM.\n");
+					continue;
+				}
+
+				printf("VM successfully defined!\n");
+
+				break;
+			}
+
+			case CMD_RESERVE: {
+				Reservation reservation = {0};
+
+				size_t num_items = parse_reserve(fd, &reservation, MAX_RESERVATIONS_ITEMS);
+
+				if (num_items == 0) {
+					fprintf(stderr, "Invalid reserve command. See H (help) for usage.\n");
+					continue;
+				}
+
+				if (datacenter_reserve(dc, &reservation) != 0) {
+					fprintf(stderr, "Failed to reserve VMs.\n");
+					continue;
+				}
+
+				printf("Reservation made successfully!\n");
+
+				break;
+			}
+
+			case CMD_EXECUTE:
+				char id[MAX_STRING_SIZE];
+
+				if(parse_execute(fd, id) != 0){
+					fprintf(stderr, "Invalid execute command. See H (help) for usage.\n");
+					continue;
+				}
+
+				if (datacenter_execute(dc, id) != 0) {
+					fprintf(stderr, "Failed to execute reservation.\n");
+					continue;
+				}
+
+				printf("Finished reservation execution!\n");
+
+				break;
+
+			case CMD_LIST:
+				if (datacenter_list(dc) != 0) {
+					fprintf(stderr, "Failed to list VMs.\n");
+					continue;
+				}
+
+				break;
+
+			case CMD_WAIT:
+				unsigned int delay;
+
+				if(parse_wait(fd, &delay) != 0){
+					fprintf(stderr, "Invalid wait command. See H (help) for usage.\n");
+					continue;
+				}
+
+				datacenter_wait(delay);
+				break;
+
+			case CMD_INVALID:
+				fprintf(stderr, "Invalid Command. See H (help) for usage.\n");
+				break;
+
+			case CMD_HELP:
+				printf(
+					"Spaces between arguments are allowed, but not after command end.\n"
+					"Available commands:\n"
+					" D <VM_TYPE_ID> <INPUT_FOLDER> <EXECUTABLE_PATH> <RAM_NEEDED> <DISK_NEEDED> <VCPU_NEEDED_COUNT>\n"
+					" R <RESERVATION_ID> [<VM_TYPE_ID> <COUNT> <SERVER_ID>]+\n"
+					" A <RESERVATION_ID>\n"
+					" L\n"
+					" E <DELAY_MS>\n"
+					" H\n"
+				);
+				break;
+
+			case CMD_EMPTY:
+				break;
+
+			case EOC:
+				return 0;
+		}
+	}
+}
+
 
 int main(int argc, char **argv){
 	DataCenter dc;
@@ -41,106 +149,38 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
+	struct dirent **namelist = NULL;
 
-	while(1){
-		switch (get_next_command(STDIN_FILENO)){
-			case CMD_DEFINE: {
-				VMType vmtype;
-
-				if (parse_define(STDIN_FILENO, &vmtype) != 0) {
-					fprintf(stderr, "Invalid define command. See H (help) for usage.\n");
-					continue;
-				}
-
-				if(datacenter_define_VM(&dc, &vmtype) != 0){
-					fprintf(stderr, "Failed to define VM.\n");
-					continue;
-				}
-
-				printf("VM successfully defined!\n");
-
-				break;
-			}
-
-			case CMD_RESERVE: {
-				Reservation reservation = {0};
-
-				size_t num_items = parse_reserve(STDIN_FILENO, &reservation, MAX_RESERVATIONS_ITEMS);
-
-				if (num_items == 0) {
-					fprintf(stderr, "Invalid reserve command. See H (help) for usage.\n");
-					continue;
-				}
-
-				if (datacenter_reserve(&dc, &reservation) != 0) {
-					fprintf(stderr, "Failed to reserve VMs.\n");
-					continue;
-				}
-
-				printf("Reservation made successfully!\n");
-
-				break;
-			}
-
-			case CMD_EXECUTE:
-				char id[MAX_STRING_SIZE];
-
-				if(parse_execute(STDIN_FILENO, id) != 0){
-					fprintf(stderr, "Invalid execute command. See H (help) for usage.\n");
-					continue;
-				}
-
-				if (datacenter_execute(&dc, id) != 0) {
-					fprintf(stderr, "Failed to execute reservation.\n");
-					continue;
-				}
-
-				printf("Finished reservation execution!\n");
-
-				break;
-
-			case CMD_LIST:
-				if (datacenter_list(&dc) != 0) {
-					fprintf(stderr, "Failed to list VMs.\n");
-					continue;
-				}
-
-				break;
-
-			case CMD_WAIT:
-				unsigned int delay;
-
-				if(parse_wait(STDIN_FILENO, &delay) != 0){
-					fprintf(stderr, "Invalid wait command. See H (help) for usage.\n");
-					continue;
-				}
-
-				datacenter_wait(delay);
-				break;
-
-			case CMD_INVALID:
-				fprintf(stderr, "Invalid Command. See H (help) for usage.\n");
-				break;
-
-			case CMD_HELP:
-				printf(
-					"Spaces between arguments are allowed, but not after command end.\n"
-					"Available commands:\n"
-					" D <VM_TYPE_ID> <INPUT_FOLDER> <EXECUTABLE_PATH> <RAM_NEEDED> <DISK_NEEDED> <VCPU_NEEDED_COUNT>\n"
-					" R <RESERVATION_ID> [<VM_TYPE_ID> <COUNT> <SERVER_ID>]+\n"
-					" A <RESERVATION_ID>\n"
-					" L\n"
-					" E <DELAY_MS>\n"
-					" H\n"
-				);
-				break;
-
-			case CMD_EMPTY:
-				break;
-
-			case EOC:
-				datacenter_destroy(&dc);
-				return 0;
-		}
+	int num_files = get_conf_files(input_dir, &namelist);
+	if(num_files < 0) {
+		fprintf(stderr, "Failed to read input directory: %s\n", input_dir);
+		datacenter_destroy(&dc);
+		return 1;
 	}
+
+
+	for(int i = 0; i < num_files; i++) {
+		char filepath[MAX_PATH_SIZE];
+
+		int written = snprintf(filepath, sizeof(filepath), "%s/%s", input_dir, namelist[i]->d_name);
+		if(written < 0 || (size_t) written >= sizeof(filepath)) {
+			fprintf(stderr, "Path length exceeded MAX_PATH_SIZE for file: %s\n", namelist[i]->d_name);
+			continue;
+		}
+
+		int fd = open(filepath, O_RDONLY);
+		if (fd < 0) {
+        	fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
+        	continue;
+        }
+
+		process_file(fd, &dc);
+
+		close(fd);
+	}
+
+	free_conf_files(namelist, num_files);
+	datacenter_destroy(&dc);
+
+	return 0;
 }

@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <dirent.h>
+#include "datacenter.h"
 
 /**
  * Checks whether a path exists and is a directory.
@@ -40,5 +41,6 @@ int absolute_path(const char *path, char *buffer, size_t size);
 int get_conf_files(const char *dir_path, struct dirent ***namelist);
 
 void free_conf_files(struct dirent **namelist, int count);
+
 
 #endif // FILESYSTEM__H

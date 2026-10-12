@@ -1,6 +1,9 @@
 #define _XOPEN_SOURCE 700
 
+#include "datacenter.h"
 #include "filesystem.h"
+#include "parser.h"
+#include "constants.h"
 
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -68,7 +71,7 @@ int get_conf_files(const char *dir_path, struct dirent ***namelist) {
 }
 
 void free_conf_files(struct dirent **namelist, int count) {
-  if (namelist == NULL) {
+  if (namelist == NULL || count <= 0) {
     return;
   }
   for (int i = 0; i < count; i++) {
@@ -76,3 +79,4 @@ void free_conf_files(struct dirent **namelist, int count) {
   }
   free(namelist);
 }
+
