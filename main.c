@@ -160,24 +160,25 @@ int main(int argc, char **argv){
 
 
 	for(int i = 0; i < num_files; i++) {
-		char filepath[MAX_PATH_SIZE];
+                char filepath[MAX_PATH_SIZE];
 
-		int written = snprintf(filepath, sizeof(filepath), "%s/%s", input_dir, namelist[i]->d_name);
-		if(written < 0 || (size_t) written >= sizeof(filepath)) {
-			fprintf(stderr, "Path length exceeded MAX_PATH_SIZE for file: %s\n", namelist[i]->d_name);
-			continue;
-		}
+                if (path_join(filepath, sizeof(filepath), input_dir, namelist[i]->d_name) != 0) {
+                        continue;
+                }
 
-		int fd = open(filepath, O_RDONLY);
-		if (fd < 0) {
-        	fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
-        	continue;
-        }
+                int fd = open(filepath, O_RDONLY);
+                if (fd < 0) {
+                        perror("open error");
+                        fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
+                        continue;
+                }
 
-		process_file(fd, &dc);
+                process_file(fd, &dc);
 
-		close(fd);
-	}
+                if (close(fd) < 0) {
+                        perror("close error");
+                }
+    }
 
 	free_conf_files(namelist, num_files);
 	datacenter_destroy(&dc);
