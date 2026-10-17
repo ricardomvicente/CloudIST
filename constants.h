@@ -8,3 +8,6 @@
 #define MAX_RESERVATIONS       256
 #define MAX_RESERVATIONS_ITEMS 32
 #define MAX_RESERVATION_VMS    128
+
+#define VM_BASE_DIR            "/tmp/CloudIST" // Root of the VM folders
+#define COPY_BUFFER_SIZE       4096            // Bytes per read() when copying

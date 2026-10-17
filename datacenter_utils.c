@@ -238,6 +238,30 @@ void reservation_destroy(DataCenter *dc, Reservation *reservation) {
 	dc->num_reservations--;
 }
 
+int prepare_vm_dirs(Reservation *res) {
+	char res_path[MAX_PATH_SIZE];
+
+	if (make_dir(VM_BASE_DIR) != 0 ||
+		path_join(res_path, sizeof(res_path), VM_BASE_DIR, res->id) != 0 ||
+		make_dir(res_path) != 0) {
+		fprintf(stderr, "Failed to create folder of reservation %s.\n", res->id);
+		return 1;
+	}
+
+	for (size_t i = 0; i < res->num_vms; i++) {
+		VM *vm = res->vms[i];
+		char vm_path[MAX_PATH_SIZE];
+
+		if (path_join(vm_path, sizeof(vm_path), res_path, vm->id) != 0 ||
+			copy_dir(vm->type->input_folder, vm_path) != 0) {
+			fprintf(stderr, "Failed to copy inputs of VM %s.\n", vm->id);
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
 void spawn_vm_child(VM *vm) {
 	(void)vm; // To avoid warning.
 

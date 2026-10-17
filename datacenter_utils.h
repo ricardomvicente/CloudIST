@@ -71,6 +71,8 @@ Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id
  */
 void reservation_destroy(DataCenter *dc, Reservation *reservation);
 
+int prepare_vm_dirs(Reservation *res);
+
 /**
  * Runs in the child process after fork(): sets resource limits (RAM,
  * disk) and execs the VM's workload under cpulimit. Never returns

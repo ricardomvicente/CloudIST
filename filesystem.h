@@ -36,10 +36,15 @@ int file_exists(const char *path);
  */
 int absolute_path(const char *path, char *buffer, size_t size);
 
-/*TODO NOSSAS FUNÇÕES*/
 int get_conf_files(const char *dir_path, struct dirent ***namelist);
 
 void free_conf_files(struct dirent **namelist, int count);
+
+int path_join(char *buffer, size_t size, const char *dir, const char *name);
+
+int make_dir(const char *path);
+
+int copy_dir(const char *src, const char *dst);
 
 
 #endif // FILESYSTEM__H
