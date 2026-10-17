@@ -160,24 +160,24 @@ int main(int argc, char **argv){
 
 
 	for(int i = 0; i < num_files; i++) {
-                char filepath[MAX_PATH_SIZE];
+		char filepath[MAX_PATH_SIZE];
 
-                if (path_join(filepath, sizeof(filepath), input_dir, namelist[i]->d_name) != 0) {
-                        continue;
-                }
+		if (path_join(filepath, sizeof(filepath), input_dir, namelist[i]->d_name) != 0) {
+				continue;
+		}
 
-                int fd = open(filepath, O_RDONLY);
-                if (fd < 0) {
-                        perror("open error");
-                        fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
-                        continue;
-                }
+		int fd = open(filepath, O_RDONLY);
+		if (fd < 0) {
+				perror("open error");
+				fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
+				continue;
+		}
 
-                process_file(fd, &dc);
+		process_file(fd, &dc);
 
-                if (close(fd) < 0) {
-                        perror("close error");
-                }
+		if (close(fd) < 0) {
+				perror("close error");
+		}
     }
 
 	free_conf_files(namelist, num_files);
