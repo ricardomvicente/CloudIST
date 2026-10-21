@@ -277,7 +277,7 @@ static long calc_cpulimit(DataCenter *dc, VM *vm) {
 	return cpu_limit;
 }
 
-void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_pach, const char *limit_str) {
+void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const char *limit_str) {
 	struct rlimit limit;
 
 	limit.rlim_cur = (rlim_t) vm->type->required.ram << 30;
@@ -299,7 +299,7 @@ void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_pach, const ch
 		_exit(127);
 	}
 
-	execlp("cpulimit", "cpulimit", "-q", "-f", "-l", limit_str, "--", exec_pach, (char *)NULL);
+	execlp("cpulimit", "cpulimit", "-q", "-f", "-l", limit_str, "--", exec_path, (char *)NULL);
 
 	perror("execlp error");
 	_exit(127);
@@ -320,7 +320,7 @@ int spawn_all_vms(DataCenter *dc, Reservation *res) {
 		}
 
 		if (absolute_path(vm->type->exec_path, exec_path, sizeof(exec_path)) != 0) {
-			fprintf(stderr, "Failes to resolve executable of VM %s.\n", vm->id);
+			fprintf(stderr, "Failed to resolve executable of VM %s.\n", vm->id);
 			return 1;
 		}
 
