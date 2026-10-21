@@ -80,7 +80,7 @@ int prepare_vm_dirs(Reservation *res);
  *
  * @param vm Pointer to the VM being spawned.
  */
-void spawn_vm_child(VM *vm);
+void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_pach, const char *limit_str);
 
 /**
  * Forks one child per VM in the reservation, calling spawn_vm_child()
@@ -91,7 +91,7 @@ void spawn_vm_child(VM *vm);
  * @return 0 on success.
  * @return 1 if any fork() call fails.
  */
-int spawn_all_vms(Reservation *res);
+int spawn_all_vms(DataCenter *dc, Reservation *res);
 
 /**
  * Blocks until every VM's process has exited, updating each VM's state

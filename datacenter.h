@@ -76,6 +76,7 @@ typedef struct DataCenter {
     size_t num_reservations;
 
 	int configured;		      // Wheter the datacenter is configured or not.
+    size_t local_cores;
 } DataCenter;
 
 /**
@@ -101,7 +102,7 @@ void datacenter_destroy(DataCenter *dc);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_configure(DataCenter *dc, size_t num_pcs, Resources *resources);
+int datacenter_configure(DataCenter *dc, size_t num_pcs, Resources *resources, size_t local_cores);
 
 /**
  * Defines a VM for the Data Center

@@ -15,6 +15,8 @@ void datacenter_init(DataCenter *dc) {
   dc->num_reservations = 0;
 
   dc->configured = 0;
+
+  dc->local_cores = 0;
 }
 
 void datacenter_destroy(DataCenter *dc) {
@@ -26,13 +28,13 @@ void datacenter_destroy(DataCenter *dc) {
   free(dc->servers);
 }
 
-int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resources){
+int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resources, size_t local_cores){
   if(dc->configured){
     fprintf(stderr, "Data Center is already configured!\n");
     return 1;
   }
 
-  if (num_servers == 0 || resources->ram == 0 || resources->disk == 0 || resources->cpu <= 0.0) {
+  if (num_servers == 0 || resources->ram == 0 || resources->disk == 0 || resources->cpu <= 0.0 || local_cores == 0) {
     fprintf(stderr, "Invalid configuration values.\n");
     return 1;
   }
@@ -52,6 +54,7 @@ int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resource
   }
 
   dc->num_servers = num_servers;
+  dc->local_cores = local_cores;
   dc->configured = 1;
 
   return 0;
@@ -123,7 +126,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
 
   if (prepare_vm_dirs(res) != 0) return 1;
   
-  if (spawn_all_vms(res) != 0) return 1;
+  int spawn_failed = spawn_all_vms(dc, res);
 
   res->state = RES_STATE_RUNNING;
 
@@ -133,7 +136,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
 
   reservation_destroy(dc, res);
 
-  return 0;
+  return spawn_failed;
 }
 
 int datacenter_list(DataCenter *dc) {

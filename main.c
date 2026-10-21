@@ -118,8 +118,8 @@ int main(int argc, char **argv){
 	DataCenter dc;
 	datacenter_init(&dc);
 
-	if (argc != 6) {
-    fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <input-dir>\n", argv[0]);
+	if (argc != 7) {
+    fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <local-cores> <input-dir>\n", argv[0]);
     return 1;
   }
 
@@ -127,12 +127,14 @@ int main(int argc, char **argv){
 	size_t ram;
 	size_t disk;
 	double cpu;
-	char *input_dir = argv[5];
+	size_t local_cores;
+	char *input_dir = argv[6];
 	
 	if (parse_size_t_arg(argv[1], &servers) != 0 ||
 		parse_size_t_arg(argv[2], &ram) != 0 ||
 		parse_size_t_arg(argv[3], &disk) != 0 ||
 		parse_double_arg(argv[4], &cpu) != 0 ||
+		parse_size_t_arg(argv[5], &local_cores) != 0 ||
 		!path_exists(input_dir)) {
 		fprintf(stderr, "Invalid command line arguments.\n");
 		return 1;
@@ -144,7 +146,7 @@ int main(int argc, char **argv){
     .cpu = cpu
 	};
 
-	if(datacenter_configure(&dc, servers, &resources) != 0){
+	if(datacenter_configure(&dc, servers, &resources, local_cores) != 0){
 		fprintf(stderr, "Failed to configure Data Center.\n");
 		return 1;
 	}

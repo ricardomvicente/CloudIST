@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
+#include <math.h>
 
 VMType *VMType_exists(DataCenter *dc, const char* type_id){
 	for(size_t i = 0; i < dc->num_vm_types; i++){
@@ -262,22 +263,87 @@ int prepare_vm_dirs(Reservation *res) {
 	return 0;
 }
 
-void spawn_vm_child(VM *vm) {
-	(void)vm; // To avoid warning.
+static long calc_cpulimit(DataCenter *dc, VM *vm) {
+	double req_vmcpu = vm->type->required.cpu;
+	double dc_cores = (double) dc->local_cores; 
+	double total_cpus = vm->server->total.cpu * (double) dc->num_servers;
+	long max_limit = 100 * (long) dc->local_cores;
+	
+	long cpu_limit = lround(100 * req_vmcpu * dc_cores / total_cpus);
+	
+	if (cpu_limit < 1) cpu_limit = 1;
+	if (cpu_limit > max_limit) cpu_limit = max_limit;
 
-	// TODO: Limit RAM, DISK and use exec with cpulimit.
-
-	fprintf(stderr, "VM execution not implemented in base version.\n");
+	return cpu_limit;
 }
 
-int spawn_all_vms(Reservation *res) {
+void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_pach, const char *limit_str) {
+	struct rlimit limit;
+
+	limit.rlim_cur = (rlim_t) vm->type->required.ram << 30;
+	limit.rlim_max = limit.rlim_cur;
+	if(setrlimit(RLIMIT_AS, &limit) == -1) {
+		perror("setrlimit error");
+		_exit(127);
+	}
+
+	limit.rlim_cur = (rlim_t) vm->type->required.disk << 30;
+	limit.rlim_max = limit.rlim_cur;
+	if(setrlimit(RLIMIT_FSIZE, &limit) == -1) {
+		perror("setrlimit error");
+		_exit(127);
+	}
+
+	if(chdir(vm_path) == -1) {
+		perror("chdir error");
+		_exit(127);
+	}
+
+	execlp("cpulimit", "cpulimit", "-q", "-f", "-l", limit_str, "--", exec_pach, (char *)NULL);
+
+	perror("execlp error");
+	_exit(127);
+}
+
+int spawn_all_vms(DataCenter *dc, Reservation *res) {
 	for (size_t i = 0; i < res->num_vms; i++) {
 		VM *vm = res->vms[i];
+		char res_path[MAX_PATH_SIZE];
+		char vm_path[MAX_PATH_SIZE];
+		char exec_path[MAX_PATH_SIZE];
+		char limit_str[MAX_PATH_SIZE];
 
-		// TODO: Implement fork code. Set VM PID and update VM state to running.
+		if (path_join(res_path, sizeof(res_path), VM_BASE_DIR, res->id) != 0 ||
+			path_join(vm_path, sizeof(vm_path), res_path, vm->id) != 0) {
+				fprintf(stderr, "Failed to build folder path of VM %s.\n", vm->id);
+				return 1;
+		}
 
-		spawn_vm_child(vm);
+		if (absolute_path(vm->type->exec_path, exec_path, sizeof(exec_path)) != 0) {
+			fprintf(stderr, "Failes to resolve executable of VM %s.\n", vm->id);
+			return 1;
+		}
 
+		snprintf(limit_str, sizeof(limit_str), "%ld", calc_cpulimit(dc, vm));
+
+		fflush(stdout);
+
+		pid_t pid = fork();
+
+		switch(pid) {
+			case -1:
+				perror("fork error");
+				return 1;
+			
+			case 0:
+				spawn_vm_child(vm, vm_path, exec_path, limit_str);
+				break;
+
+			default:
+				vm->pid = pid;
+				vm->state = VM_STATE_RUNNING;
+				break;
+		}
 	}
 
 	return 0;
@@ -285,9 +351,19 @@ int spawn_all_vms(Reservation *res) {
 
 void wait_for_all_vms(Reservation *res) {
 	for (size_t i = 0; i < res->num_vms; i++) {
-		// TODO: IMPLEMENT WAITING FOR VM
+		VM *vm = res->vms[i];
+		int status;
 
-		res->vms[i]->state = VM_STATE_TERMINATED;
+		if(vm->state != VM_STATE_RUNNING) continue;
+
+		if(waitpid(vm->pid, &status, 0) == -1) {
+			perror("waitpid error");
+		}
+		else if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
+			fprintf(stderr, "VM %s exited with status %d.\n", vm->id, WEXITSTATUS(status));
+		}
+
+		vm->state = VM_STATE_TERMINATED;
 	}
 }
 
@@ -308,3 +384,4 @@ const char *res_state_to_string(ReservationState state) {
 			default:                 return "UNKNOWN";
     }
 }
+
