@@ -278,18 +278,18 @@ static long calc_cpulimit(DataCenter *dc, VM *vm) {
 }
 
 void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const char *limit_str) {
-	struct rlimit limit;
+	struct rlimit lim;
 
-	limit.rlim_cur = (rlim_t) vm->type->required.ram << 30;
-	limit.rlim_max = limit.rlim_cur;
-	if(setrlimit(RLIMIT_AS, &limit) == -1) {
+	lim.rlim_cur = (rlim_t) vm->type->required.ram << 30;
+	lim.rlim_max = lim.rlim_cur;
+	if(setrlimit(RLIMIT_AS, &lim) == -1) {
 		perror("setrlimit error");
 		_exit(127);
 	}
 
-	limit.rlim_cur = (rlim_t) vm->type->required.disk << 30;
-	limit.rlim_max = limit.rlim_cur;
-	if(setrlimit(RLIMIT_FSIZE, &limit) == -1) {
+	lim.rlim_cur = (rlim_t) vm->type->required.disk << 30;
+	lim.rlim_max = lim.rlim_cur;
+	if(setrlimit(RLIMIT_FSIZE, &lim) == -1) {
 		perror("setrlimit error");
 		_exit(127);
 	}

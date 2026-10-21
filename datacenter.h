@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <sys/types.h>
+#include <pthread.h>
 
 #include "resources.h"
 #include "constants.h"
@@ -38,6 +39,8 @@ typedef struct Server {
 
 	VM *hosted_vms[MAX_HOSTED_VMS];
     size_t num_hosted_vms;
+
+    pthread_mutex_t lock;
 } Server;
 
 typedef enum {
@@ -74,9 +77,12 @@ typedef struct DataCenter {
 
 	Reservation reservations[MAX_RESERVATIONS];
     size_t num_reservations;
-
+    pthread_mutex_t res_lock;    // Protects reservations and num_reservations
+    
 	int configured;		      // Wheter the datacenter is configured or not.
     size_t local_cores;
+
+    pthread_rwlock_t lock;    // Protects DataCenter (Read: R and A | Write: D and L)
 } DataCenter;
 
 /**
