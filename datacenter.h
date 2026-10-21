@@ -83,6 +83,7 @@ typedef struct DataCenter {
     size_t local_cores;
 
     pthread_rwlock_t lock;    // Protects DataCenter (Read: R and A | Write: D and L)
+    int stop_waiter;
 } DataCenter;
 
 /**
@@ -159,5 +160,11 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id);
  * @param delay_ms Delay in ms.
  */
 void datacenter_wait(unsigned int delay_ms);
+
+
+
+void *waiter_thread_fn(void *arg);  // TODO MIGUEL O VOID NOS ARGUMENTOS
+
+void stop_waiter(DataCenter *dc);
 
 #endif // DATACENTER__H

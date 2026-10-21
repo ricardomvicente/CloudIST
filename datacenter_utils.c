@@ -239,6 +239,107 @@ void reservation_destroy(DataCenter *dc, Reservation *reservation) {
 	dc->num_reservations--;
 }
 
+static void server_remove_vm(Server *server, VM *vm) {
+	for(size_t j = 0; j < server->num_hosted_vms; j++) {
+		if(server->hosted_vms[j] == vm) {
+			memmove(&server->hosted_vms[j],
+				&server->hosted_vms[j + 1],
+				(server->num_hosted_vms - j - 1) * sizeof(VM *));
+			
+			server->num_hosted_vms--;
+			break;
+		}
+	}
+}
+
+static void reservation_try_finish_locked(DataCenter *dc, const char *reservation_id) {
+	size_t idx;
+	for (idx = 0; idx < dc->num_reservations; idx++) {
+		if (strcmp(dc->reservations[idx].id, reservation_id) == 0)
+			break;
+	}
+
+	if (idx == dc->num_reservations || dc->reservations[idx].state != RES_STATE_RUNNING)
+		return;
+
+	Reservation *res = &dc->reservations[idx];
+
+	for (size_t i = 0; i < res->num_vms; i++) {
+		if (res->vms[i]->state != VM_STATE_TERMINATED)
+			return;
+	}
+
+	printf("Reservation %s finished!\n", res->id);
+
+	for (size_t i = 0; i < res->num_vms; i++) {
+		free(res->vms[i]);
+		res->vms[i] = NULL;
+	}
+
+	memmove(&dc->reservations[idx],
+					&dc->reservations[idx + 1],
+					(dc->num_reservations - idx - 1) * sizeof(Reservation));
+
+	dc->num_reservations--;
+}
+
+void reservation_try_finish(DataCenter *dc, const char *reservation_id) {
+	pthread_rwlock_wrlock(&dc->lock);
+	reservation_try_finish_locked(dc, reservation_id);
+	pthread_rwlock_unlock(&dc->lock);
+}
+
+void reservation_release_unlaunched(DataCenter *dc, Reservation *res, size_t launched) {
+	pthread_rwlock_wrlock(&dc->lock);
+
+	for (size_t i = launched; i < res->num_vms; i++) {
+		VM *vm = res->vms[i];
+
+		resources_add(&vm->server->available, vm->type->required);
+		server_remove_vm(vm->server, vm);
+		vm->state = VM_STATE_TERMINATED;
+	}
+
+	pthread_rwlock_unlock(&dc->lock);
+}
+
+void vm_terminated(DataCenter *dc, pid_t pid, int status) {
+	pthread_rwlock_wrlock(&dc->lock);
+
+	VM *vm = NULL;
+	char res_id[MAX_STRING_SIZE];
+
+	for (size_t r = 0; r < dc->num_reservations && vm == NULL; r++) {
+		Reservation *res = &dc->reservations[r];
+
+		for (size_t i = 0; i < res->num_vms; i++) {
+			if (res->vms[i]->state == VM_STATE_RUNNING && res->vms[i]->pid == pid) {
+				vm = res->vms[i];
+				strcpy(res_id, res->id);
+				break;
+			}
+		}
+	}
+
+	if (vm == NULL) {
+		fprintf(stderr, "Process %d is not a VM.\n", (int)pid);
+		pthread_rwlock_unlock(&dc->lock);
+		return;
+	}
+
+	if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
+		fprintf(stderr, "VM %s exited with status %d.\n", vm->id, WEXITSTATUS(status));
+	}
+
+	resources_add(&vm->server->available, vm->type->required);
+	server_remove_vm(vm->server, vm);
+	vm->state = VM_STATE_TERMINATED;
+
+	reservation_try_finish_locked(dc, res_id);
+
+	pthread_rwlock_unlock(&dc->lock);
+}
+
 int prepare_vm_dirs(Reservation *res) {
 	char res_path[MAX_PATH_SIZE];
 
@@ -305,7 +406,7 @@ void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const ch
 	_exit(127);
 }
 
-int spawn_all_vms(DataCenter *dc, Reservation *res) {
+int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
 	for (size_t i = 0; i < res->num_vms; i++) {
 		VM *vm = res->vms[i];
 		char res_path[MAX_PATH_SIZE];
@@ -332,6 +433,7 @@ int spawn_all_vms(DataCenter *dc, Reservation *res) {
 
 		switch(pid) {
 			case -1:
+				pthread_rwlock_unlock(&dc->lock);
 				perror("fork error");
 				return 1;
 			
@@ -342,6 +444,8 @@ int spawn_all_vms(DataCenter *dc, Reservation *res) {
 			default:
 				vm->pid = pid;
 				vm->state = VM_STATE_RUNNING;
+				pthread_rwlock_unlock(&dc->lock);
+				(*launched)++;
 				break;
 		}
 	}

@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <fcntl.h> 			// O_RDONLY
 #include <dirent.h>
+#include <pthread.h>
 
 #include "parser.h"
 #include "datacenter.h"
@@ -64,7 +65,7 @@ static int process_file(int fd, DataCenter *dc) {
 					continue;
 				}
 
-				printf("Finished reservation execution!\n");
+				printf("Reservation started successfully!\n");
 
 				break;
 
@@ -160,6 +161,13 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
+	pthread_t waiter_tid;
+	if (pthread_create(&waiter_tid, NULL, waiter_thread_fn, (void *)&dc) != 0) {
+		fprintf(stderr, "Failed to create waiter thread.\n");
+		free_conf_files(namelist, num_files);
+		datacenter_destroy(&dc);
+		return 1;
+	}
 
 	for(int i = 0; i < num_files; i++) {
 		char filepath[MAX_PATH_SIZE];
@@ -181,6 +189,11 @@ int main(int argc, char **argv){
 				perror("close error");
 		}
     }
+
+	stop_waiter(&dc);
+	if (pthread_join(waiter_tid, NULL) != 0) {
+		fprintf(stderr, "Failed to join waiter thread.\n");
+	}
 
 	free_conf_files(namelist, num_files);
 	datacenter_destroy(&dc);

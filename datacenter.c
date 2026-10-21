@@ -5,6 +5,39 @@
 #include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <sys/wait.h>
+
+static int define_VM_locked(DataCenter *dc, VMType *type) {
+  if(VMType_exists(dc, type->id) != NULL){
+    fprintf(stderr, "VM type with id %s already exists.\n", type->id);
+    return 1;
+  }
+
+  if (!file_exists(type->exec_path)) {
+    fprintf(stderr, "Invalid executable path.\n");
+    return 1;
+  }
+
+  if (!path_exists(type->input_folder)) {
+    fprintf(stderr, "Invalid input folder.\n");
+    return 1;
+  }
+
+  if(dc->num_vm_types >= MAX_VM_TYPES){
+    fprintf(stderr, "Maximum of VM types reached.\n");
+    return 1;
+  }
+  
+  dc->vm_types[dc->num_vm_types++] = *type;
+
+  return 0;
+}
+
+
+
+
+
 
 void datacenter_init(DataCenter *dc) {
   dc->servers = NULL;
@@ -26,6 +59,10 @@ void datacenter_destroy(DataCenter *dc) {
     }
   }
   free(dc->servers);
+
+  if(dc->configured) {
+    pthread_rwlock_destroy(&dc->lock);
+  }
 }
 
 int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resources, size_t local_cores){
@@ -53,8 +90,16 @@ int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resource
     dc->servers[i].num_hosted_vms = 0;
   }
 
+  if(pthread_rwlock_init(&dc->lock, NULL) != 0) {
+    fprintf(stderr, "Failed to initialize datacenter lock.\n");
+    free(dc->servers);
+    dc->servers = NULL;
+    return 1;
+  }
+
   dc->num_servers = num_servers;
   dc->local_cores = local_cores;
+  dc->stop_waiter = 0;
   dc->configured = 1;
 
   return 0;
@@ -66,53 +111,36 @@ int datacenter_define_VM(DataCenter *dc, VMType *type){
     return 1;
   }
 
-  if(VMType_exists(dc, type->id) != NULL){
-    fprintf(stderr, "VM type with id %s already exists.\n", type->id);
-    return 1;
-  }
+  pthread_rwlock_rdlock(&dc->lock);
+  int result = define_VM_locked(dc, type);
+  pthread_rwlock_unlock(&dc->lock);
 
-  if (!file_exists(type->exec_path)) {
-    fprintf(stderr, "Invalid executable path.\n");
-    return 1;
-  }
-
-  if (!path_exists(type->input_folder)) {
-    fprintf(stderr, "Invalid input folder.\n");
-    return 1;
-  }
-
-  if(dc->num_vm_types >= MAX_VM_TYPES){
-    fprintf(stderr, "Maximum of VM types reached.\n");
-    return 1;
-  }
-  
-  dc->vm_types[dc->num_vm_types++] = *type;
-
-  return 0;
+  return result;
 }
 
 int datacenter_reserve(DataCenter *dc, Reservation *reservation) {
-  if (!dc->configured) {
-    fprintf(stderr, "Data Center needs to be configured!\n");
-    return 1;
-  }
+  pthread_rwlock_wrlock(&dc->lock);
+  
+  int result = 0;
 
   if(reservation_validate(dc, reservation) != 0){
-    return 1;
+    result = 1;
   }
-
-  if (dc->num_reservations >= MAX_RESERVATIONS){
+  else if (dc->num_reservations >= MAX_RESERVATIONS){
     fprintf(stderr, "Max number of reservations reached\n");
-    return 1;
+    result = 1;
+  }
+  else if (reservation_commit(dc, reservation) != 0) {
+    result = 1;
+  }
+  else {
+    dc->reservations[dc->num_reservations] = *reservation;
+    dc->num_reservations++;
   }
 
-  if (reservation_commit(dc, reservation) != 0)
-    return 1;
+  pthread_rwlock_unlock(&dc->lock);
 
-  dc->reservations[dc->num_reservations] = *reservation;
-  dc->num_reservations++;
-
-  return 0;
+  return result;
 }
 
 int datacenter_execute(DataCenter *dc, const char *reservation_id) {
@@ -121,22 +149,66 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     return 1;
   }
 
-  Reservation *res = find_pending_reservation(dc, reservation_id);
-  if (!res) return 1;
+  pthread_rwlock_rdlock(&dc->lock);
 
-  if (prepare_vm_dirs(res) != 0) return 1;
-  
-  int spawn_failed = spawn_all_vms(dc, res);
+  Reservation *res = find_pending_reservation(dc, reservation_id);
+  if (!res) {
+    pthread_rwlock_unlock(&dc->lock);
+    return 1;
+  }
 
   res->state = RES_STATE_RUNNING;
+  Reservation local = *res;
 
-  wait_for_all_vms(res);
+  pthread_rwlock_unlock(&dc->lock);
 
-  res->state = RES_STATE_FINISHED;
+  size_t lauched = 0;
+  int failed = prepare_vm_dirs(&local);
+  
+  if(failed == 0) {
+    failed = spawn_all_vms(dc, &local, &lauched);
+  }
+  
+  reservation_release_unlaunched(dc, &local, lauched);
 
-  reservation_destroy(dc, res);
+  reservation_try_finish(dc, local.id);
 
-  return spawn_failed;
+  return failed;
+}
+
+void *waiter_thread_fn(void *arg) {
+  DataCenter *dc = (DataCenter *) arg;
+
+  while(1) {
+    int status;
+    pid_t pid = wait(&status);
+
+    if(pid > 0) {
+      vm_terminated(dc, pid, status);
+    }
+
+    if(errno == ECHILD) {
+      pthread_rwlock_wrlock(&dc->lock);
+      int stop = dc->stop_waiter;
+      pthread_rwlock_unlock(&dc->lock);
+
+      if (stop) break;
+
+      datacenter_wait(VM_REFRESH_MS);
+    }
+    else if(errno != EINTR) {
+      perror("wait error");
+      datacenter_wait(VM_REFRESH_MS);
+    }
+  }
+
+  return NULL;
+}
+
+void stop_waiter(DataCenter *dc) {
+  pthread_rwlock_wrlock(&dc->lock);
+  dc->stop_waiter = 1;
+  pthread_rwlock_unlock(&dc->lock);
 }
 
 int datacenter_list(DataCenter *dc) {
@@ -144,6 +216,8 @@ int datacenter_list(DataCenter *dc) {
     fprintf(stderr, "Data Center needs to be configured!\n");
     return 1;
   }
+
+  pthread_rwlock_wrlock(&dc->lock);
 
   printf("=================================== DATA CENTER STATUS ===================================\n");
   printf("\n[ PHYSICAL SERVERS ] (%zu total)\n", dc->num_servers);
@@ -234,6 +308,10 @@ int datacenter_list(DataCenter *dc) {
   }
 
   printf("================================================================--------------------------\n\n");
+  
+
+  pthread_rwlock_wrlock(&dc->lock);
+  
   return 0;
 }
 
