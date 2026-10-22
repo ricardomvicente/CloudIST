@@ -60,16 +60,6 @@ int reservation_commit(DataCenter *dc, Reservation *reservation);
  */
 Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id);
 
-/**
- * Frees every VM allocated to the reservation, returns their resources to the
- * corresponding hosting servers, removes them from each server's hosted VM
- * list, and finally removes the reservation from the Data Center reservation
- * list.
- *
- * @param dc Pointer to the Data Center containing the reservation.
- * @param reservation Pointer to the reservation to destroy.
- */
-void reservation_destroy(DataCenter *dc, Reservation *reservation);   //TODO MIGUEL APAGAR MESMO?
 
 int prepare_vm_dirs(Reservation *res);
 
@@ -80,7 +70,7 @@ int prepare_vm_dirs(Reservation *res);
  *
  * @param vm Pointer to the VM being spawned.
  */
-void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_pach, const char *limit_str);
+void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const char *limit_str);
 
 /**
  * Forks one child per VM in the reservation, calling spawn_vm_child()
@@ -92,14 +82,6 @@ void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_pach, const ch
  * @return 1 if any fork() call fails.
  */
 int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched);
-
-/**
- * Blocks until every VM's process has exited, updating each VM's state
- * to VM_STATE_TERMINATED as its pid is reaped.
- *
- * @param res Pointer to the Reservation whose VMs should be waited on.
- */
-void wait_for_all_vms(Reservation *res);   //TODO MIGUEL APAGAR MESMO?
 
 /**
  * Converts a VM state to a human-readable string. Used by datacenter_list().

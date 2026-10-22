@@ -163,7 +163,7 @@ void datacenter_wait(unsigned int delay_ms);
 
 
 
-void *waiter_thread_fn(void *arg);  // TODO MIGUEL O VOID NOS ARGUMENTOS
+void *waiter_thread_fn(void *arg);
 
 void stop_waiter(DataCenter *dc);
 

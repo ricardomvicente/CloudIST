@@ -65,7 +65,7 @@ static int process_file(int fd, DataCenter *dc) {
 					continue;
 				}
 
-				printf("Reservation started successfully!\n");
+				printf("Finished reservation execution!\n");
 
 				break;
 
@@ -119,8 +119,8 @@ int main(int argc, char **argv){
 	DataCenter dc;
 	datacenter_init(&dc);
 
-	if (argc != 7) {
-    fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <local-cores> <input-dir>\n", argv[0]);
+	if (argc != 8) {
+    fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <local-cores> <input-dir> <max-threads>\n", argv[0]);
     return 1;
   }
 
@@ -130,13 +130,15 @@ int main(int argc, char **argv){
 	double cpu;
 	size_t local_cores;
 	char *input_dir = argv[6];
+	size_t max_threads;
 	
 	if (parse_size_t_arg(argv[1], &servers) != 0 ||
 		parse_size_t_arg(argv[2], &ram) != 0 ||
 		parse_size_t_arg(argv[3], &disk) != 0 ||
 		parse_double_arg(argv[4], &cpu) != 0 ||
 		parse_size_t_arg(argv[5], &local_cores) != 0 ||
-		!path_exists(input_dir)) {
+		!path_exists(input_dir) ||
+		parse_size_t_arg(argv[7], &max_threads) != 0) {
 		fprintf(stderr, "Invalid command line arguments.\n");
 		return 1;
 	}

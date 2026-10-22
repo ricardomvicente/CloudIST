@@ -34,11 +34,6 @@ static int define_VM_locked(DataCenter *dc, VMType *type) {
   return 0;
 }
 
-
-
-
-
-
 void datacenter_init(DataCenter *dc) {
   dc->servers = NULL;
   dc->num_servers = 0;
@@ -111,7 +106,7 @@ int datacenter_define_VM(DataCenter *dc, VMType *type){
     return 1;
   }
 
-  pthread_rwlock_rdlock(&dc->lock);
+  pthread_rwlock_wrlock(&dc->lock);
   int result = define_VM_locked(dc, type);
   pthread_rwlock_unlock(&dc->lock);
 
@@ -149,7 +144,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     return 1;
   }
 
-  pthread_rwlock_rdlock(&dc->lock);
+  pthread_rwlock_wrlock(&dc->lock);
 
   Reservation *res = find_pending_reservation(dc, reservation_id);
   if (!res) {
@@ -162,14 +157,14 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
 
   pthread_rwlock_unlock(&dc->lock);
 
-  size_t lauched = 0;
+  size_t launched = 0;
   int failed = prepare_vm_dirs(&local);
   
   if(failed == 0) {
-    failed = spawn_all_vms(dc, &local, &lauched);
+    failed = spawn_all_vms(dc, &local, &launched);
   }
   
-  reservation_release_unlaunched(dc, &local, lauched);
+  reservation_release_unlaunched(dc, &local, launched);
 
   reservation_try_finish(dc, local.id);
 
@@ -187,7 +182,7 @@ void *waiter_thread_fn(void *arg) {
       vm_terminated(dc, pid, status);
     }
 
-    if(errno == ECHILD) {
+    else if (errno == ECHILD) {
       pthread_rwlock_wrlock(&dc->lock);
       int stop = dc->stop_waiter;
       pthread_rwlock_unlock(&dc->lock);
@@ -310,7 +305,7 @@ int datacenter_list(DataCenter *dc) {
   printf("================================================================--------------------------\n\n");
   
 
-  pthread_rwlock_wrlock(&dc->lock);
+  pthread_rwlock_unlock(&dc->lock);
   
   return 0;
 }

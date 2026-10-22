@@ -192,53 +192,6 @@ Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id
 	return res;
 }
 
-void reservation_destroy(DataCenter *dc, Reservation *reservation) {
-	// Free every VM belonging to the reservation.
-	for (size_t i = 0; i < reservation->num_vms; i++) {
-		VM *vm = reservation->vms[i];
-		Server *server = vm->server;
-
-		// Return the VM resources back to the hosting server.
-		resources_add(&server->available, vm->type->required);
-
-		// Remove the VM from the server's hosted VM list.
-		for (size_t j = 0; j < server->num_hosted_vms; j++) {
-			if (server->hosted_vms[j] == vm) {
-				// Shift the remaining VMs one position to the left.
-				memmove(&server->hosted_vms[j],
-								&server->hosted_vms[j + 1],
-								(server->num_hosted_vms - j - 1) * sizeof(VM *));
-
-				server->num_hosted_vms--;
-				break;
-			}
-		}
-
-		free(vm);
-		reservation->vms[i] = NULL;
-	}
-
-	reservation->num_vms = 0;
-
-	// Find the reservation inside the Data Center reservation list.
-	size_t idx;
-	for (idx = 0; idx < dc->num_reservations; idx++) {
-			if (&dc->reservations[idx] == reservation)
-				break;
-	}
-
-	// Reservation not found (should never happen).
-	if (idx == dc->num_reservations)
-		return;
-
-	// Remove the reservation by shifting the remaining ones.
-	memmove(&dc->reservations[idx],
-					&dc->reservations[idx + 1],
-					(dc->num_reservations - idx - 1) * sizeof(Reservation));
-
-	dc->num_reservations--;
-}
-
 static void server_remove_vm(Server *server, VM *vm) {
 	for(size_t j = 0; j < server->num_hosted_vms; j++) {
 		if(server->hosted_vms[j] == vm) {
@@ -429,6 +382,7 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
 
 		fflush(stdout);
 
+		pthread_rwlock_wrlock(&dc->lock);
 		pid_t pid = fork();
 
 		switch(pid) {
@@ -451,24 +405,6 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
 	}
 
 	return 0;
-}
-
-void wait_for_all_vms(Reservation *res) {
-	for (size_t i = 0; i < res->num_vms; i++) {
-		VM *vm = res->vms[i];
-		int status;
-
-		if(vm->state != VM_STATE_RUNNING) continue;
-
-		if(waitpid(vm->pid, &status, 0) == -1) {
-			perror("waitpid error");
-		}
-		else if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
-			fprintf(stderr, "VM %s exited with status %d.\n", vm->id, WEXITSTATUS(status));
-		}
-
-		vm->state = VM_STATE_TERMINATED;
-	}
 }
 
 const char *vm_state_to_string(VMState state) {
