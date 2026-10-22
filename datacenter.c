@@ -52,11 +52,13 @@ void datacenter_destroy(DataCenter *dc) {
     for(size_t j = 0; j < dc->servers[i].num_hosted_vms; j++){
       free(dc->servers[i].hosted_vms[j]);
     }
+    pthread_mutex_destroy(&dc->servers[i].lock);
   }
   free(dc->servers);
 
   if(dc->configured) {
     pthread_rwlock_destroy(&dc->lock);
+    pthread_mutex_destroy(&dc->res_lock);
   }
 }
 
@@ -83,10 +85,34 @@ int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resource
     dc->servers[i].total = *resources;
     dc->servers[i].available = *resources;
     dc->servers[i].num_hosted_vms = 0;
+
+    if(pthread_mutex_init(&dc->servers[i].lock, NULL) != 0){
+      fprintf(stderr, "Failed to initialize server lock.\n");
+      for(size_t j = 0; j < i; j++) {
+        pthread_mutex_destroy(&dc->servers[j].lock);
+      }
+      free(dc->servers);
+      dc->servers = NULL;
+      return 1;
+    }
   }
 
   if(pthread_rwlock_init(&dc->lock, NULL) != 0) {
     fprintf(stderr, "Failed to initialize datacenter lock.\n");
+    for(size_t i = 0; i < num_servers; i++) {
+      pthread_mutex_destroy(&dc->servers[i].lock);
+    }
+    free(dc->servers);
+    dc->servers = NULL;
+    return 1;
+  }
+  
+  if(pthread_mutex_init(&dc->res_lock, NULL) != 0) {
+    fprintf(stderr, "Failed to initialize revervations lock.\n");
+    pthread_rwlock_destroy(&dc->lock);
+    for(size_t i = 0; i < num_servers; i++) {
+      pthread_mutex_destroy(&dc->servers[i].lock);
+    }
     free(dc->servers);
     dc->servers = NULL;
     return 1;
@@ -114,25 +140,22 @@ int datacenter_define_VM(DataCenter *dc, VMType *type){
 }
 
 int datacenter_reserve(DataCenter *dc, Reservation *reservation) {
-  pthread_rwlock_wrlock(&dc->lock);
-  
+  pthread_rwlock_rdlock(&dc->lock);
+  reservation_lock_servers(dc, reservation);
+
   int result = 0;
 
   if(reservation_validate(dc, reservation) != 0){
     result = 1;
   }
-  else if (dc->num_reservations >= MAX_RESERVATIONS){
-    fprintf(stderr, "Max number of reservations reached\n");
+  else if(reservation_commit(dc, reservation) != 0){
     result = 1;
   }
-  else if (reservation_commit(dc, reservation) != 0) {
+  else if(reservation_insert(dc, reservation) != 0) {
     result = 1;
-  }
-  else {
-    dc->reservations[dc->num_reservations] = *reservation;
-    dc->num_reservations++;
   }
 
+  reservation_unlock_servers(dc, reservation);
   pthread_rwlock_unlock(&dc->lock);
 
   return result;
@@ -144,10 +167,12 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     return 1;
   }
 
-  pthread_rwlock_wrlock(&dc->lock);
+  pthread_rwlock_rdlock(&dc->lock);
+  pthread_mutex_lock(&dc->res_lock);
 
   Reservation *res = find_pending_reservation(dc, reservation_id);
   if (!res) {
+    pthread_mutex_unlock(&dc->res_lock);
     pthread_rwlock_unlock(&dc->lock);
     return 1;
   }
@@ -155,6 +180,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
   res->state = RES_STATE_RUNNING;
   Reservation local = *res;
 
+  pthread_mutex_unlock(&dc->res_lock);
   pthread_rwlock_unlock(&dc->lock);
 
   size_t launched = 0;
@@ -164,7 +190,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     failed = spawn_all_vms(dc, &local, &launched);
   }
   
-  reservation_release_unlaunched(dc, &local, launched);
+  release_failed_vms(dc, &local, launched);
 
   reservation_try_finish(dc, local.id);
 
@@ -183,7 +209,7 @@ void *waiter_thread_fn(void *arg) {
     }
 
     else if (errno == ECHILD) {
-      pthread_rwlock_wrlock(&dc->lock);
+      pthread_rwlock_rdlock(&dc->lock);
       int stop = dc->stop_waiter;
       pthread_rwlock_unlock(&dc->lock);
 
@@ -213,7 +239,10 @@ int datacenter_list(DataCenter *dc) {
   }
 
   pthread_rwlock_wrlock(&dc->lock);
+  flockfile(stdout);
+  flockfile(stderr);
 
+  
   printf("=================================== DATA CENTER STATUS ===================================\n");
   printf("\n[ PHYSICAL SERVERS ] (%zu total)\n", dc->num_servers);
   printf("------------------------------------------------------------------------------------------\n");
@@ -305,6 +334,8 @@ int datacenter_list(DataCenter *dc) {
   printf("================================================================--------------------------\n\n");
   
 
+  funlockfile(stderr);
+  funlockfile(stdout);
   pthread_rwlock_unlock(&dc->lock);
   
   return 0;

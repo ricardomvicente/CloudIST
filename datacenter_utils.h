@@ -102,10 +102,16 @@ const char *vm_state_to_string(VMState state);
  */
 const char *res_state_to_string(ReservationState state);
 
-void reservation_release_unlaunched(DataCenter *dc, Reservation *res, size_t launched);
+void release_failed_vms(DataCenter *dc, Reservation *res, size_t launched);
 
 void reservation_try_finish(DataCenter *dc, const char *reservation_id);
 
 void vm_terminated(DataCenter *dc, pid_t pid, int status);
+
+void reservation_lock_servers(DataCenter *dc, Reservation *reservation);
+
+void reservation_unlock_servers(DataCenter *dc, Reservation *reservation);
+
+int reservation_insert(DataCenter *dc, Reservation *reservation);
 
 #endif // DATACENTER_UTILS__H

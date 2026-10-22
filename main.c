@@ -114,6 +114,48 @@ static int process_file(int fd, DataCenter *dc) {
 	}
 }
 
+typedef struct {
+	DataCenter *dc;
+	const char *input_dir;
+	struct dirent **namelist;
+	int num_files;
+	int *next_file;
+	pthread_mutex_t *lock_file;
+} worker_args_t;
+
+static void *worker_thread_fn(void *arg){
+	worker_args_t const *args = (worker_args_t const *) arg;
+
+	while(1) {
+		pthread_mutex_lock(args->lock_file);
+		int i = (*args->next_file)++;
+		pthread_mutex_unlock(args->lock_file);
+		
+		if(i >= args->num_files) break;
+	
+		char filepath[MAX_PATH_SIZE];
+
+		if (path_join(filepath, sizeof(filepath), args->input_dir, args->namelist[i]->d_name) != 0) {
+				continue;
+		}
+
+		int fd = open(filepath, O_RDONLY);
+		if (fd < 0) {
+				perror("open error");
+				fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
+				continue;
+		}
+
+		process_file(fd, args->dc);
+
+		if (close(fd) < 0) {
+				perror("close error");
+		}
+	}
+
+	return NULL;
+}
+
 
 int main(int argc, char **argv){
 	DataCenter dc;
@@ -138,7 +180,7 @@ int main(int argc, char **argv){
 		parse_double_arg(argv[4], &cpu) != 0 ||
 		parse_size_t_arg(argv[5], &local_cores) != 0 ||
 		!path_exists(input_dir) ||
-		parse_size_t_arg(argv[7], &max_threads) != 0) {
+		parse_size_t_arg(argv[7], &max_threads) != 0 || max_threads == 0) {
 		fprintf(stderr, "Invalid command line arguments.\n");
 		return 1;
 	}
@@ -171,26 +213,54 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
-	for(int i = 0; i < num_files; i++) {
-		char filepath[MAX_PATH_SIZE];
+	int next_file = 0;
+	pthread_mutex_t lock_file;
 
-		if (path_join(filepath, sizeof(filepath), input_dir, namelist[i]->d_name) != 0) {
-				continue;
+	if(pthread_mutex_init(&lock_file, NULL) != 0) {
+		fprintf(stderr, "Failed to initialize lock.\n");
+		stop_waiter(&dc);
+		pthread_join(waiter_tid, NULL);
+		free_conf_files(namelist, num_files);
+		datacenter_destroy(&dc);
+		return 1;
+	}
+
+	worker_args_t args;
+	args.dc = &dc;
+	args.input_dir = input_dir;
+	args.namelist = namelist;
+	args.num_files = num_files;
+	args.next_file = &next_file;
+	args.lock_file = &lock_file;
+
+	pthread_t *worker_tids = malloc(max_threads * sizeof(pthread_t));
+	size_t created = 0;
+
+	if(worker_tids == NULL) {
+		fprintf(stderr, "Failed to allocate worker threads.\n");
+	}
+	else {
+		for(created = 0; created < max_threads; created++) {
+			if(pthread_create(&worker_tids[created], NULL, worker_thread_fn, (void *)&args) != 0) {
+				fprintf(stderr, "Failed to create worker thread.\n");
+				break;
+			}
 		}
+	}
 
-		int fd = open(filepath, O_RDONLY);
-		if (fd < 0) {
-				perror("open error");
-				fprintf(stderr, "Failed to open configuration file: %s\n", filepath);
-				continue;
+	if(created == 0) {
+		worker_thread_fn((void*)&args);
+	}
+
+	for(size_t t = 0; t < created; t++) {
+		if(pthread_join(worker_tids[t], NULL) != 0) {
+			fprintf(stderr, "Failed to join worker thread.\n");
 		}
+	}
 
-		process_file(fd, &dc);
+	free(worker_tids);
 
-		if (close(fd) < 0) {
-				perror("close error");
-		}
-    }
+	pthread_mutex_destroy(&lock_file);
 
 	stop_waiter(&dc);
 	if (pthread_join(waiter_tid, NULL) != 0) {
