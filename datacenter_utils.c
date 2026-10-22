@@ -197,7 +197,7 @@ int reservation_insert(DataCenter *dc, Reservation *reservation) {
 	pthread_mutex_lock(&dc->res_lock);
 
 	if(reservation_exists(dc, reservation->id)) {
-		fprintf(stderr, "Reservation whit id %s already exists.\n", reservation->id);
+		fprintf(stderr, "Reservation with id %s already exists.\n", reservation->id);
 		result = 1;
 	}
 	else if(dc->num_reservations >= MAX_RESERVATIONS) {
@@ -309,15 +309,15 @@ void reservation_try_finish(DataCenter *dc, const char *reservation_id) {
 }
 
 void release_failed_vms(DataCenter *dc, Reservation *res, size_t launched) {
-	pthread_rwlock_wrlock(&dc->lock);
+	pthread_rwlock_rdlock(&dc->lock);
 
 	for (size_t i = launched; i < res->num_vms; i++) {
 		VM *vm = res->vms[i];
 		Server *server = vm->server;
 
 		pthread_mutex_lock(&server->lock);
-		resources_add(&vm->server->available, vm->type->required);
-		server_remove_vm(vm->server, vm);
+		resources_add(&server->available, vm->type->required);
+		server_remove_vm(server, vm);
 		pthread_mutex_unlock(&server->lock);
 		
 		pthread_mutex_lock(&dc->res_lock);
@@ -362,7 +362,6 @@ void vm_terminated(DataCenter *dc, pid_t pid, int status) {
 	pthread_mutex_lock(&server->lock);
 	resources_add(&server->available, vm->type->required);
 	server_remove_vm(server, vm);
-	vm->state = VM_STATE_TERMINATED;
 	pthread_mutex_unlock(&server->lock);
 
 	pthread_mutex_lock(&dc->res_lock);
@@ -482,7 +481,7 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
 			default:
 				vm->pid = pid;
 				vm->state = VM_STATE_RUNNING;
-				pthread_mutex_lock(&dc->res_lock);
+				pthread_mutex_unlock(&dc->res_lock);
 				pthread_rwlock_unlock(&dc->lock);
 				(*launched)++;
 				break;

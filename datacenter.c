@@ -108,7 +108,7 @@ int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resource
   }
   
   if(pthread_mutex_init(&dc->res_lock, NULL) != 0) {
-    fprintf(stderr, "Failed to initialize revervations lock.\n");
+    fprintf(stderr, "Failed to initialize reservations lock.\n");
     pthread_rwlock_destroy(&dc->lock);
     for(size_t i = 0; i < num_servers; i++) {
       pthread_mutex_destroy(&dc->servers[i].lock);
