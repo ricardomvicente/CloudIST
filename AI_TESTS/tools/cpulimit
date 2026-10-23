@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Test shim: records the limit and executes the target directly.
+set -eu
+
+limit=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|-f)
+      shift
+      ;;
+    -l)
+      limit="$2"
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      echo "cpulimit shim: argumento inesperado: $1" >&2
+      exit 64
+      ;;
+  esac
+done
+
+if [ -z "$limit" ] || [ "$#" -eq 0 ]; then
+  echo "cpulimit shim: limite ou executável em falta" >&2
+  exit 64
+fi
+
+if [ -n "${CPULIMIT_CAPTURE:-}" ]; then
+  printf '%s\n' "$limit" > "$CPULIMIT_CAPTURE"
+fi
+
+exec "$@"
