@@ -10,7 +10,9 @@
 #include "filesystem.h"
 #include "constants.h"
 
-
+/**
+ * Runs every command of a .conf file.
+ */
 static int process_file(int fd, DataCenter *dc) {
   while(1){
 		switch (get_next_command(fd)){
@@ -114,6 +116,7 @@ static int process_file(int fd, DataCenter *dc) {
 	}
 }
 
+/* Arguments shared by the worker threads. */
 typedef struct {
 	DataCenter *dc;
 	const char *input_dir;
@@ -123,6 +126,9 @@ typedef struct {
 	pthread_mutex_t *lock_file;
 } worker_args_t;
 
+/**
+ * Worker thread: processes the next .conf file until there are none left.
+ */
 static void *worker_thread_fn(void *arg){
 	worker_args_t const *args = (worker_args_t const *) arg;
 
@@ -248,6 +254,7 @@ int main(int argc, char **argv){
 		}
 	}
 
+	// No thread created: main processes the files itself
 	if(created == 0) {
 		worker_thread_fn((void*)&args);
 	}
@@ -262,6 +269,7 @@ int main(int argc, char **argv){
 
 	pthread_mutex_destroy(&lock_file);
 
+	// All files processed: the waiter ends once no VMs are left
 	stop_waiter(&dc);
 	if (pthread_join(waiter_tid, NULL) != 0) {
 		fprintf(stderr, "Failed to join waiter thread.\n");

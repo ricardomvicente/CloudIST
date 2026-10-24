@@ -12,4 +12,4 @@
 #define VM_BASE_DIR            "/tmp/CloudIST-117850-118412" // Root of the VM folders
 #define COPY_BUFFER_SIZE       4096            // Bytes per read() when copying
 
-#define VM_REFRESH_MS          10
+#define VM_REFRESH_MS          10             // Waiter pause when no VM is running

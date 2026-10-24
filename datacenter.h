@@ -40,7 +40,7 @@ typedef struct Server {
 	VM *hosted_vms[MAX_HOSTED_VMS];
     size_t num_hosted_vms;
 
-    pthread_mutex_t lock;
+    pthread_mutex_t lock; // Protects available, hosted_vms and num_hosted_vms
 } Server;
 
 typedef enum {
@@ -77,13 +77,13 @@ typedef struct DataCenter {
 
 	Reservation reservations[MAX_RESERVATIONS];
     size_t num_reservations;
-    pthread_mutex_t res_lock;    // Protects reservations and num_reservations
+    pthread_mutex_t res_lock;    // Protects reservations, num_reservations and the pid/state of the VMs
     
-	int configured;		      // Wheter the datacenter is configured or not.
-    size_t local_cores;
+	int configured;		        // Wheter the datacenter is configured or not.
+    size_t local_cores;         // Local cores given to CloudIST (used to compute CPULIMIT)
 
-    pthread_rwlock_t lock;    // Protects DataCenter (Read: R and A | Write: D and L)
-    int stop_waiter;
+    pthread_rwlock_t lock;      // Read: R, A, waiter, VM release | Write: D, L, stop_waiter
+    int stop_waiter;            // Set to 1 by main (in write mode) to end the waiter thread    
 } DataCenter;
 
 /**
@@ -105,6 +105,7 @@ void datacenter_destroy(DataCenter *dc);
  *
  * @param dc Pointer to Datacenter being configured.
  * @param resources Pointer to resources of every PC on the Datacenter.
+ * @param local_cores Number of local cores.
  *
  * @return 0 on success.
  * @return 1 on error.
@@ -162,9 +163,21 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id);
 void datacenter_wait(unsigned int delay_ms);
 
 
-
+/**
+ * Waits for any VM process to terminate and destroys it.
+ * When there are no children, it ends if stop_waiter is set.
+ *
+ * @param arg Pointer to the Data Center.
+ *
+ * @return NULL.
+ */
 void *waiter_thread_fn(void *arg);
 
+/**
+ * Tells the waiter thread to end once no VMs are left running.
+ *
+ * @param dc Pointer to a Data Center.
+ */
 void stop_waiter(DataCenter *dc);
 
 #endif // DATACENTER__H

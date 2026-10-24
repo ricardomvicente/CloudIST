@@ -60,7 +60,15 @@ int reservation_commit(DataCenter *dc, Reservation *reservation);
  */
 Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id);
 
-
+/**
+ * Creates the folder of every VM of the reservation and copies into it the
+ * input folder of its VM type.
+ *
+ * @param res Pointer to the Reservation.
+ *
+ * @return 0 on success.
+ * @return 1 on error.
+ */
 int prepare_vm_dirs(Reservation *res);
 
 /**
@@ -69,6 +77,9 @@ int prepare_vm_dirs(Reservation *res);
  * (either execs successfully or calls exit(1) on failure).
  *
  * @param vm Pointer to the VM being spawned.
+ * @param vm_path Folder of the VM.
+ * @param exec_path Absolute path of the executable.
+ * @param limit_str CPU limit for cpulimit.
  */
 void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const char *limit_str);
 
@@ -76,7 +87,9 @@ void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const ch
  * Forks one child per VM in the reservation, calling spawn_vm_child()
  * in each child and recording the pid/state in the parent.
  *
+ * @param dc Pointer to a Data Center.
  * @param res Pointer to the Reservation whose VMs should be spawned.
+ * @param launched Number of VMs launched.
  *
  * @return 0 on success.
  * @return 1 if any fork() call fails.
@@ -102,16 +115,60 @@ const char *vm_state_to_string(VMState state);
  */
 const char *res_state_to_string(ReservationState state);
 
+/**
+ * Releases the VMs of the reservation that were not launched, returning
+ * their resources to the servers.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param res Pointer to the Reservation.
+ * @param launched Number of VMs launched.
+ */
 void release_failed_vms(DataCenter *dc, Reservation *res, size_t launched);
 
+/**
+ * If every VM of the reservation has terminated, removes the reservation
+ * and frees its VMs.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param reservation_id ID of the reservation.
+ */
 void reservation_try_finish(DataCenter *dc, const char *reservation_id);
 
+/**
+ * Destroys the VM whose process has terminated and tries to finish its
+ * reservation.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param pid PID of the terminated process.
+ * @param status Status returned by wait().
+ */
 void vm_terminated(DataCenter *dc, pid_t pid, int status);
 
+/**
+ * Locks the servers used by the reservation, by increasing id (avoids deadlock).
+ *
+ * @param dc Pointer to a Data Center.
+ * @param reservation Pointer to the Reservation.
+ */
 void reservation_lock_servers(DataCenter *dc, Reservation *reservation);
 
+/**
+ * Unlocks the servers used by the reservation.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param reservation Pointer to the Reservation.
+ */
 void reservation_unlock_servers(DataCenter *dc, Reservation *reservation);
 
+/**
+ * Adds the reservation to the Data Center. On error, rolls back the commit.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param reservation Pointer to the Reservation.
+ *
+ * @return 0 on success.
+ * @return 1 on error.
+ */
 int reservation_insert(DataCenter *dc, Reservation *reservation);
 
 #endif // DATACENTER_UTILS__H

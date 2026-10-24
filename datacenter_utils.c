@@ -35,6 +35,9 @@ static int reservation_exists(DataCenter *dc, const char* reservation_id){
 	return 0;
 }
 
+/**
+ * Checks if the reservation uses the given server.
+ */
 static int reservation_uses_server(Reservation *reservation, size_t server_id) {
 	for(size_t i = 0; i < reservation->items_count; i++) {
 		if(reservation->items[i].server_id == server_id){
@@ -193,7 +196,8 @@ int reservation_commit(DataCenter *dc, Reservation *reservation){
 
 int reservation_insert(DataCenter *dc, Reservation *reservation) {
 	int result = 0;
-
+	
+	// Check and insert in the same critical section (no duplicated ids)
 	pthread_mutex_lock(&dc->res_lock);
 
 	if(reservation_exists(dc, reservation->id)) {
@@ -241,6 +245,9 @@ Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id
 	return res;
 }
 
+/**
+ * Removes a VM from the server's hosted list. Must hold server->lock.
+ */
 static void server_remove_vm(Server *server, VM *vm) {
 	for(size_t j = 0; j < server->num_hosted_vms; j++) {
 		if(server->hosted_vms[j] == vm) {
@@ -254,7 +261,6 @@ static void server_remove_vm(Server *server, VM *vm) {
 	}
 }
 
- // TODO REVER
 void reservation_try_finish(DataCenter *dc, const char *reservation_id) {
 	VM *vms[MAX_RESERVATION_VMS];
 	size_t num_vms = 0;
@@ -285,6 +291,7 @@ void reservation_try_finish(DataCenter *dc, const char *reservation_id) {
 
 		if(finished) {
 			num_vms = res->num_vms;
+			// Save the VMs before memmove, they are freed outside res_lock
 			memcpy(vms, res->vms, num_vms * sizeof(VM *));
 
 			memmove(&dc->reservations[idx],
@@ -357,7 +364,7 @@ void vm_terminated(DataCenter *dc, pid_t pid, int status) {
 	if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
 		fprintf(stderr, "VM %s exited with status %d.\n", vm->id, WEXITSTATUS(status));
 	}
-
+	
 	Server *server = vm->server;
 	pthread_mutex_lock(&server->lock);
 	resources_add(&server->available, vm->type->required);
@@ -397,6 +404,10 @@ int prepare_vm_dirs(Reservation *res) {
 	return 0;
 }
 
+/**
+ * CPU limit = 100 * vCPU of the VM * LOCAL_CORES / (CPU per server * servers)
+ * Result between 1 and 100 * LOCAL_CORES
+ */
 static long calc_cpulimit(DataCenter *dc, VM *vm) {
 	double req_vmcpu = vm->type->required.cpu;
 	double dc_cores = (double) dc->local_cores; 
@@ -414,7 +425,7 @@ static long calc_cpulimit(DataCenter *dc, VM *vm) {
 void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const char *limit_str) {
 	struct rlimit lim;
 
-	lim.rlim_cur = (rlim_t) vm->type->required.ram << 30;
+	lim.rlim_cur = (rlim_t) vm->type->required.ram << 30; // GB -> bytes
 	lim.rlim_max = lim.rlim_cur;
 	if(setrlimit(RLIMIT_AS, &lim) == -1) {
 		perror("setrlimit error");
@@ -461,7 +472,8 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
 		snprintf(limit_str, sizeof(limit_str), "%ld", calc_cpulimit(dc, vm));
 
 		fflush(stdout);
-
+		
+		// Locked until the pid is stored, so the waiter always finds the VM
 		pthread_rwlock_rdlock(&dc->lock);
 		pthread_mutex_lock(&dc->res_lock);
 

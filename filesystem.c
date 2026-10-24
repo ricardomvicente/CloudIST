@@ -48,6 +48,7 @@ int absolute_path(const char *path, char *buffer, size_t size){
   return 0;
 }
 
+/* scandir filter: only names ending in ".conf". */
 static int is_conf_file(const struct dirent *entry) {
   if (entry == NULL) {
     return 0;
@@ -102,6 +103,7 @@ int make_dir(const char *path) {
   return 1;
 }
 
+/* Reads up to length bytes, repeating read() until EOF. */
 static ssize_t read_all(int fd, char *buffer, size_t length) {
   size_t total_bytes = 0;
 
@@ -123,6 +125,7 @@ static ssize_t read_all(int fd, char *buffer, size_t length) {
   return (ssize_t)total_bytes;
 }
 
+/* Writes length bytes, repeating write() until everything is written. */
 static int write_all(int fd, const char *buffer, size_t length) {
   size_t done = 0;
 
@@ -140,6 +143,7 @@ static int write_all(int fd, const char *buffer, size_t length) {
   return 0;
 }
 
+/* Copies the file src to dst. */
 static int copy_file(const char *src, const char *dst) {
   int fd_in = open(src, O_RDONLY);
   if (fd_in < 0) {

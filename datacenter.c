@@ -8,6 +8,9 @@
 #include <errno.h>
 #include <sys/wait.h>
 
+/**
+ * Adds a VM type. Must be called with dc->lock in write mode.
+ */
 static int define_VM_locked(DataCenter *dc, VMType *type) {
   if(VMType_exists(dc, type->id) != NULL){
     fprintf(stderr, "VM type with id %s already exists.\n", type->id);
@@ -140,6 +143,7 @@ int datacenter_define_VM(DataCenter *dc, VMType *type){
 }
 
 int datacenter_reserve(DataCenter *dc, Reservation *reservation) {
+  // Read mode: several R can run at the same time, each server has its own lock
   pthread_rwlock_rdlock(&dc->lock);
   reservation_lock_servers(dc, reservation);
 
@@ -178,6 +182,8 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
   }
 
   res->state = RES_STATE_RUNNING;
+  // Copy the reservation. 
+  // After unlocking, the array can move (memmove when a reservation finishes)
   Reservation local = *res;
 
   pthread_mutex_unlock(&dc->res_lock);
@@ -192,6 +198,8 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
   
   release_failed_vms(dc, &local, launched);
 
+  // VMs that failed to launch have no process, so the waiter never sees them:
+  // if the launched ones already ended, the reservation must end here.
   reservation_try_finish(dc, local.id);
 
   return failed;
@@ -207,7 +215,7 @@ void *waiter_thread_fn(void *arg) {
     if(pid > 0) {
       vm_terminated(dc, pid, status);
     }
-
+    // No children: end if main asked to, otherwise try again later
     else if (errno == ECHILD) {
       pthread_rwlock_rdlock(&dc->lock);
       int stop = dc->stop_waiter;
@@ -237,7 +245,8 @@ int datacenter_list(DataCenter *dc) {
     fprintf(stderr, "Data Center needs to be configured!\n");
     return 1;
   }
-
+  // Write mode so the state does not change while listing; 
+  // stdout/stderr locked so the output of other threads is not mixed with the listing
   pthread_rwlock_wrlock(&dc->lock);
   flockfile(stdout);
   flockfile(stderr);
