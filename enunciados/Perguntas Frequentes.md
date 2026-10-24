@@ -15,3 +15,10 @@ Podem encontrar neste arquivo um exemplo dos testes que serão utilizados para a
 Notas importantes: 
  * Estes testes não são suficientes para verificar a correção de todos os requisitos do projeto e representam apenas um subconjunto dos testes que serão efetivamente utilizados para avaliar os projetos. Cabe aos alunos raciocinar sobre a correção das suas próprias soluções e, opcionalmente, desenvolver testes automáticos adicionais para verificar cenários não contemplados nos testes públicos. 
  * Eventuais testes adicionais desenvolvidos pelos alunos podem ser incluídos, junto com um ficheiro README com instruções para executar os testes, no arquivo submetido através do Fénix numa pasta chamada "tests-opcionais". Estes testes não precisam de ser desenvolvidos usando os scripts disponibilizados, e os alunos podem escolher outras formas para os executar (por exemplo incluir no README instruções para os executar individualmente da linha de comandos). A entrega destes testes adicionais é opcional: não serão aplicadas penalizações caso não sejam desenvolvidos e não serão necessariamente utilizados na fase de avaliação.
+
+
+3- O nosso projeto funciona localmente, mas no cluster (RNL) não conseguimos criar nem aceder à pasta temporária CloudIST. O que devemos fazer?
+Num ambiente partilhado e multiutilizador como o cluster, a pasta /tmp é comum a todos os utilizadores. Se outro grupo executar o projeto primeiro e criar a pasta estática /tmp/CloudIST, essa pasta passa a pertencer a esse utilizador. Por motivos de segurança do Linux, os restantes utilizadores receberão um erro de Permission Denied ao tentar aceder ou escrever nela.
+
+Assim, os alunos devem corrigir o código do projeto para que o caminho da pasta temporária inclua o número de aluno (Técnico ID). A pasta passa a ficar com o seguinte formato:
+/tmp/CloudIST-<nº-de-aluno>/<ID-reserva>/<ID-vm>
