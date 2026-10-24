@@ -9,7 +9,7 @@
 #define MAX_RESERVATIONS_ITEMS 32
 #define MAX_RESERVATION_VMS    128
 
-#define VM_BASE_DIR            "/tmp/CloudIST-117850-118412" // Root of the VM folders
+#define VM_BASE_DIR            "/tmp/CloudIST-117850" // Root of the VM folders
 #define COPY_BUFFER_SIZE       4096            // Bytes per read() when copying
 
 #define VM_REFRESH_MS          10             // Waiter pause when no VM is running
