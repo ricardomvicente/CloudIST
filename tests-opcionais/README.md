@@ -1,4 +1,4 @@
-# Testes opcionais
+# Testes opcionais - gerados integralmente por AI
 
 Estes testes complementam os testes públicos e incidem sobretudo no **Exercício 3**:
 - paralelismo entre ficheiros;
