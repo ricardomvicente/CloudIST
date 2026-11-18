@@ -229,7 +229,7 @@ int main(int argc, char **argv){
 	}
 
 	/* TODO Cria o FIFO de registo */
-	if (mkfifo(register_fifo_name, 0640) != 0) {
+	if (mkfifo(register_fifo_name, 0666) != 0) {
 		perror("mkfifo error");
 		stop_waiter(&dc);
 		pthread_join(waiter_tid, NULL);
