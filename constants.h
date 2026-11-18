@@ -13,3 +13,5 @@
 #define COPY_BUFFER_SIZE       4096            // Bytes per read() when copying
 
 #define VM_REFRESH_MS          10             // Waiter pause when no VM is running
+
+#define MAX_PIPE_PATH_LENGTH   40

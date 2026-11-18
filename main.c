@@ -168,7 +168,7 @@ int main(int argc, char **argv){
 	datacenter_init(&dc);
 
 	if (argc != 8) {
-    fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <local-cores> <input-dir> <max-threads>\n", argv[0]);
+    fprintf(stderr, "Usage: %s <servers> <ram> <disk> <cpus> <local-cores> <max_clients> <register-FIFO-name>\n", argv[0]);
     return 1;
   }
 
@@ -177,16 +177,16 @@ int main(int argc, char **argv){
 	size_t disk;
 	double cpu;
 	size_t local_cores;
-	char *input_dir = argv[6];
-	size_t max_threads;
+	size_t max_clients;
+	char *register_fifo_name = argv[7];
 	
 	if (parse_size_t_arg(argv[1], &servers) != 0 ||
 		parse_size_t_arg(argv[2], &ram) != 0 ||
 		parse_size_t_arg(argv[3], &disk) != 0 ||
 		parse_double_arg(argv[4], &cpu) != 0 ||
 		parse_size_t_arg(argv[5], &local_cores) != 0 ||
-		!path_exists(input_dir) ||
-		parse_size_t_arg(argv[7], &max_threads) != 0 || max_threads == 0) {
+		parse_size_t_arg(argv[6], &max_clients) != 0 || max_clients == 0 ||
+		register_fifo_name[0] != '\0' || strlen(register_fifo_name) < MAX_PIPE_PATH_LENGTH) {
 		fprintf(stderr, "Invalid command line arguments.\n");
 		return 1;
 	}
@@ -201,7 +201,7 @@ int main(int argc, char **argv){
 		fprintf(stderr, "Failed to configure Data Center.\n");
 		return 1;
 	}
-
+	/* @deprecated
 	struct dirent **namelist = NULL;
 
 	int num_files = get_conf_files(input_dir, &namelist);
@@ -210,7 +210,7 @@ int main(int argc, char **argv){
 		datacenter_destroy(&dc);
 		return 1;
 	}
-
+	*/
 	pthread_t waiter_tid;
 	if (pthread_create(&waiter_tid, NULL, waiter_thread_fn, (void *)&dc) != 0) {
 		fprintf(stderr, "Failed to create waiter thread.\n");
@@ -219,6 +219,36 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
+	/* TODO Remove FIFO de registo se já existir de uma execução anterior */
+	if (unlink(register_fifo_name) != 0 && errno != ENOENT) {
+		perror("unlink error");
+		stop_waiter(&dc);
+		pthread_join(waiter_tid, NULL);
+		datacenter_destroy(&dc);
+		return 1;
+	}
+
+	/* TODO Cria o FIFO de registo */
+	if (mkfifo(register_fifo_name, 0640) != 0) {
+		perror("mkfifo error");
+		stop_waiter(&dc);
+		pthread_join(waiter_tid, NULL);
+		datacenter_destroy(&dc);
+		return 1;
+	}
+
+	/* TODO Abre para leitura (bloqueia até um cliente abrir para escrita) */
+	int reg_fd = open(register_fifo_name, O_RDONLY);
+	if (reg_fd == -1) {
+		perror("open register fifo error");
+		unlink(register_fifo_name);
+		stop_waiter(&dc);
+		pthread_join(waiter_tid, NULL);
+		datacenter_destroy(&dc);
+		return 1;
+	}
+
+	/* @deprecated
 	int next_file = 0;
 	pthread_mutex_t lock_file;
 
@@ -268,7 +298,7 @@ int main(int argc, char **argv){
 	free(worker_tids);
 
 	pthread_mutex_destroy(&lock_file);
-
+	*/
 	// All files processed: the waiter ends once no VMs are left
 	stop_waiter(&dc);
 	if (pthread_join(waiter_tid, NULL) != 0) {
