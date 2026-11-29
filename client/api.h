@@ -17,6 +17,20 @@ typedef enum {
   NOOP = 7
 } Opcode;
 
+typedef struct {
+  char opcode;
+  char req_pipe_path[MAX_PIPE_PATH_LENGTH];
+  char resp_pipe_path[MAX_PIPE_PATH_LENGTH];
+  unsigned int client_id;
+} ConnectRequest;
+
+typedef struct {
+  char result;
+  size_t num_servers;
+  size_t ram;
+  size_t disk;
+  double cpus;
+} ConnectResponse;
 
 /// Connects to an CloudIst server.
 /// @param req_pipe_path Path to the name pipe to be created for requests.
@@ -24,17 +38,16 @@ typedef enum {
 /// @param server_pipe_path Path to the name pipe where the server is listening.
 /// @param client_id unique number to identify the client in the server.
 /// @return 0 if the connection was established successfully, 1 otherwise.
-int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char const* server_pipe_path, unsigned int client_id);
+int cloudIst_connect(char const *req_pipe_path, char const *resp_pipe_path,
+                     char const *server_pipe_path, unsigned int client_id);
 
 /// Disconnects from an CloudIst server.
 /// @return 0 in case of success, 1 otherwise.
 int cloudIst_disconnect(void);
 
-
 /// @param VMType vm_type
 /// @return 0 if the type was created successfully, 1 otherwise.
 int cloudIst_define(VMType vm_type);
-
 
 /// Creates a new reservation for repective items
 /// @param Reservation reservation
@@ -44,9 +57,9 @@ int cloudIst_reserve(Reservation reservation);
 /// Starts the given reservation
 /// @param reservation_id string that identifies the reservation
 /// @return 0 if the reservation was started succefully, 1 otherwise.
-int cloudIst_run(char* reservation_id);
+int cloudIst_run(char *reservation_id);
 
-/// lists all the vms of the client that are associated to reservations 
+/// lists all the vms of the client that are associated to reservations
 /// @return 0 if the reservation was started succefully, 1 otherwise.
 int cloudIst_list_vms();
 
@@ -54,6 +67,5 @@ int cloudIst_list_vms();
 /// @param cmd The command after being parsed
 /// @return 1 if the command is invalid, 0 otherwise.
 int send_command(ParsedCommand *cmd);
-
 
 #endif // API__H

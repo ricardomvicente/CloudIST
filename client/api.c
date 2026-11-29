@@ -6,10 +6,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <errno.h>
 
 #include "api.h"
 #include "parser.h"
+#include "filesystem.h"
 
+static int req_pipe_fd = -1;
+static int resp_pipe_fd = -1;
+static char req_path[MAX_PIPE_PATH_LENGTH];
+static char resp_path[MAX_PIPE_PATH_LENGTH];
 
 void pretty_print_cloud_specs(size_t num_servers, size_t ram, size_t disk, double cpus) {
     printf("╔══════════════════════════════════════════╗\n");
@@ -42,22 +48,110 @@ void print_vm(char * vm_id, char * vm_type_id, size_t server_id, char vm_state) 
                 convert_vm_state_to_string((VMState) vm_state));
 }
 
+static void close_session(void) {
+    if (req_pipe_fd != -1 && close(req_pipe_fd) == -1) {
+        perror("close error");
+    }
+    if (resp_pipe_fd != -1 && close(resp_pipe_fd) == -1) {
+        perror("close error");
+    }
+    req_pipe_fd = -1;
+    resp_pipe_fd = -1;
+
+    if (unlink(req_path) != 0 && errno != ENOENT) {
+        perror("unlink error");
+    }
+    if (unlink(resp_path) != 0 && errno != ENOENT) {
+        perror("unlink error");
+    }
+}
+
 int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char const* server_pipe_path, unsigned int client_id) {
     
-    (void) req_pipe_path;
-    (void) resp_pipe_path;
-    (void) server_pipe_path;
-    (void) client_id;
+    if (req_pipe_path == NULL || resp_pipe_path == NULL || server_pipe_path == NULL || 
+        req_pipe_path[0] == '\0' || resp_pipe_path[0] == '\0' || server_pipe_path[0] == '\0' ||
+        strlen(req_pipe_path) >= MAX_PIPE_PATH_LENGTH || strlen(resp_pipe_path) >= MAX_PIPE_PATH_LENGTH){
+        fprintf(stderr, "Invalid pipe path.\n");
+        return 1;
+        }
 
-    //TODO: create pipes and connect to the server through the server_pipe_path
-    printf("Connect: Implement me pls\n");
+    memset(req_path, 0, MAX_PIPE_PATH_LENGTH);
+    memset(resp_path, 0, MAX_PIPE_PATH_LENGTH);
+    strncpy(req_path, req_pipe_path, MAX_PIPE_PATH_LENGTH - 1);
+    strncpy(resp_path, resp_pipe_path, MAX_PIPE_PATH_LENGTH - 1);
+    
+    if ((unlink(req_path) != 0 && errno != ENOENT) ||
+        (unlink(resp_path) != 0 && errno != ENOENT)) {
+        perror("unlink error");
+        return 1;
+    }
 
-    // TODO: These values should be initialized with data received from the server
-    size_t num_servers = 0, ram = 0, disk = 0;
-    double cpus = 0.0;
+    if (mkfifo(req_path, 0666) != 0) {
+        perror("mkfifo error");
+        return 1;
+    }
+
+    if (mkfifo(resp_path, 0666) != 0) {
+        perror("mkfifo error");
+        close_session();
+        return 1;
+    }
+
+    ConnectRequest req;
+    memset(&req, 0, sizeof(req)); //garante o padding
+    req.opcode = (char)CONNECT;
+    strcpy(req.req_pipe_path, req_path); //tamanho certo garantido antes
+    strcpy(req.resp_pipe_path, resp_path);
+    req.client_id = client_id;
+    
+    int server_fd = open(server_pipe_path, O_WRONLY);
+    if (server_fd == -1) {
+        perror("open error");
+        close_session();
+        return 1;
+    }
+
+    if (write_all(server_fd, &req, sizeof(req)) != 1) {
+        close(server_fd);
+        close_session();
+        return 1;
+    }
+
+    if (close(server_fd) == -1) {
+        perror("close error");
+        close_session();
+        return 1;
+    }
+
+    req_pipe_fd = open(req_path, O_WRONLY);
+    if (req_pipe_fd == -1) {
+        perror("open error");
+        close_session();
+        return 1;
+    }
+    
+    resp_pipe_fd = open(resp_path, O_RDONLY);
+    if (resp_pipe_fd == -1) {
+        perror("open error");
+        close_session();
+        return 1;
+    }
+    
+    ConnectResponse resp;
+    if (read_all(resp_pipe_fd, &resp, sizeof(resp)) != 1) {
+        fprintf(stderr, "Failed to receive connect response.\n");
+        close_session();
+        return 1;
+    }
+
+    if (resp.result != 0) {
+        fprintf(stderr, "Server refused the connection.\n");
+        close_session();
+        return 1;
+    }
 
     //Print server's specifications to stdout
-    pretty_print_cloud_specs(num_servers, ram, disk, cpus);
+    pretty_print_cloud_specs(resp.num_servers, resp.ram, resp.disk, resp.cpus);
     return 0;
 }
 
