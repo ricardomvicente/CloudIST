@@ -104,7 +104,7 @@ int make_dir(const char *path) {
 }
 
 /* Reads up to length bytes, repeating read() until EOF. */
-static ssize_t read_all(int fd, char *buffer, size_t length) {
+ssize_t read_all(int fd, void *buffer, size_t length) {
   size_t total_bytes = 0;
 
   while (total_bytes < length) {
@@ -126,7 +126,7 @@ static ssize_t read_all(int fd, char *buffer, size_t length) {
 }
 
 /* Writes length bytes, repeating write() until everything is written. */
-static int write_all(int fd, const char *buffer, size_t length) {
+int write_all(int fd, const void *buffer, size_t length) {
   size_t done = 0;
 
   while (done < length) {

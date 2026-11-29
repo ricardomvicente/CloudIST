@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <dirent.h>
+#include <sys/types.h>
 
 /**
  * Checks whether a path exists and is a directory.
@@ -76,6 +77,21 @@ int path_join(char *buffer, size_t size, const char *dir, const char *name);
  * @return 1 on error.
  */
 int make_dir(const char *path);
+
+/**
+ * Reads up to length bytes, repeating read() until EOF.
+ *
+ * @return Number of bytes read, or -1 on error.
+ */
+ssize_t read_all(int fd, void *buffer, size_t length);
+
+/**
+ * Writes length bytes, repeating write() until everything is written.
+ *
+ * @return 0 on success.
+ * @return 1 on error.
+ */
+int write_all(int fd, const void *buffer, size_t length);
 
 /**
  * Recursively copies the folder src into dst.

@@ -32,6 +32,30 @@ typedef struct {
   double cpus;
 } ConnectResponse;
 
+typedef struct {
+  char reservation_id[MAX_STRING_SIZE];
+  size_t items_count;
+} ReserveHeader;
+
+typedef struct {
+  char vm_type_id[MAX_STRING_SIZE];
+  size_t amount;
+  size_t server_id;
+} ReserveItem;
+
+typedef struct {
+  char result;
+  size_t num_vms;
+} ListHeader;
+
+typedef struct {
+  char vm_id[MAX_VM_ID_STRING];
+  char vm_type_id[MAX_STRING_SIZE];
+  int client_id;
+  size_t server_id;
+  char vm_state;
+} VMInfo;
+
 /// Connects to an CloudIst server.
 /// @param req_pipe_path Path to the name pipe to be created for requests.
 /// @param resp_pipe_path Path to the name pipe to be created for responses.

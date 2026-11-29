@@ -7,15 +7,22 @@
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <signal.h>
 
+#include "protocol.h"
 #include "parser.h"
 #include "datacenter.h"
 #include "filesystem.h"
 #include "constants.h"
 
-/**
+typedef struct {
+        int req_fd;
+        int resp_fd;
+        unsigned int client_id;
+} Session;
+
+/* @deprecated
  * Runs every command of a .conf file.
- */
 static int process_file(int fd, DataCenter *dc) {
   while(1){
 		switch (get_next_command(fd)){
@@ -118,8 +125,9 @@ static int process_file(int fd, DataCenter *dc) {
 		}
 	}
 }
+*/
 
-/* Arguments shared by the worker threads. */
+/* @deprecated Arguments shared by the worker threads. 
 typedef struct {
 	DataCenter *dc;
 	const char *input_dir;
@@ -128,10 +136,9 @@ typedef struct {
 	int *next_file;
 	pthread_mutex_t *lock_file;
 } worker_args_t;
-
-/**
+*/
+/* @deprecated
  * Worker thread: processes the next .conf file until there are none left.
- */
 static void *worker_thread_fn(void *arg){
 	worker_args_t const *args = (worker_args_t const *) arg;
 
@@ -164,7 +171,101 @@ static void *worker_thread_fn(void *arg){
 
 	return NULL;
 }
+*/
+static int handle_connect(DataCenter *dc, ConnectRequest *connect_req, Session *session) {
+	session->client_id = connect_req->client_id;
 
+	session->req_fd = open(connect_req->req_pipe_path, O_RDONLY);
+	if (session->req_fd == -1) {
+		perror("open error");
+		return 1;
+	}
+
+	session->resp_fd = open(connect_req->resp_pipe_path, O_WRONLY);
+	if (session->resp_fd == -1) {
+		perror("open error");
+		close(session->req_fd);
+		return 1;
+	}
+
+	ConnectResponse connect_resp;
+	memset(&connect_resp, 0, sizeof(connect_resp)); //TODO Perguntar ao stor se isto nao é overkill (={0} faz quase o msm)
+	connect_resp.result = 0;
+	connect_resp.num_servers = dc->num_servers;
+	connect_resp.ram = dc->servers[0].total.ram;
+	connect_resp.disk = dc->servers[0].total.disk;
+	connect_resp.cpus = dc->servers[0].total.cpu;
+
+	if (write_all(session->resp_fd, &connect_resp, sizeof(connect_resp)) != 0) {
+		close(session->req_fd);
+		close(session->resp_fd);
+		return 1;
+	}
+
+	return 0;
+}
+
+static int handle_define(DataCenter *dc, Session *session) {
+    (void)dc;
+    (void)session;
+    return 0;
+}
+
+static int handle_reserve(DataCenter *dc, Session *session) {
+    (void)dc;
+	(void)session;
+    return 0;
+}
+
+static int handle_run(DataCenter *dc, Session *session) {
+    (void)dc;
+    (void)session;
+    return 0;
+}
+
+static int handle_list(DataCenter *dc, Session *session) {
+    (void)dc;
+    (void)session;
+    return 0;
+}
+
+static void handle_session(DataCenter *dc, ConnectRequest *connect_req) {
+	Session session;
+
+	if (handle_connect(dc, connect_req, &session) != 0) {
+		return;
+	}
+
+	char opcode;
+	while (read_all(session.req_fd, &opcode, 1) == 1) {
+        int error = 0;
+
+        if (opcode == DISCONNECT) {
+            break;
+        }
+
+        switch (opcode) {
+            case DEFINE:  error = handle_define(dc, &session);  break;
+            case RESERVE: error = handle_reserve(dc, &session); break;
+            case EXE:     error = handle_run(dc, &session);     break;
+            case LIST:    error = handle_list(dc, &session);    break;
+            default:
+                fprintf(stderr, "Unknown opcode %d.\n", opcode);
+                break;
+        }
+
+        if (error) {
+            break;
+        }
+    }
+	// TODO (Ricardo): datacenter_disconnect(dc, session.client_id);
+	if (close(session.req_fd) == -1) {
+		perror("close error");
+	}
+	if (close(session.resp_fd) == -1) {
+		perror("close error");
+	}
+}
 
 int main(int argc, char **argv){
 	DataCenter dc;
@@ -204,6 +305,12 @@ int main(int argc, char **argv){
 		fprintf(stderr, "Failed to configure Data Center.\n");
 		return 1;
 	}
+
+	if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) { //O SIGPIPE por default mata o processo
+        perror("signal error");
+        datacenter_destroy(&dc);
+        return 1;
+    }
 	/* @deprecated
 	struct dirent **namelist = NULL;
 
@@ -217,7 +324,7 @@ int main(int argc, char **argv){
 	pthread_t waiter_tid;
 	if (pthread_create(&waiter_tid, NULL, waiter_thread_fn, (void *)&dc) != 0) {
 		fprintf(stderr, "Failed to create waiter thread.\n");
-		free_conf_files(namelist, num_files);
+		//free_conf_files(namelist, num_files); @deprecated
 		datacenter_destroy(&dc);
 		return 1;
 	}
@@ -241,15 +348,34 @@ int main(int argc, char **argv){
 	}
 
 	/* Abre para leitura (bloqueia até um cliente abrir para escrita) */
-	int reg_fd = open(register_fifo_name, O_RDONLY);
-	if (reg_fd == -1) {
-		perror("open register fifo error");
-		unlink(register_fifo_name);
-		stop_waiter(&dc);
-		pthread_join(waiter_tid, NULL);
-		datacenter_destroy(&dc);
-		return 1;
-	}
+	while (1) {
+        int reg_fd = open(register_fifo_name, O_RDONLY);
+        if (reg_fd == -1) {
+            perror("open error");
+            break;
+        }
+
+        ConnectRequest connect_req;
+        ssize_t bytes_read;
+        while ((bytes_read = read_all(reg_fd, &connect_req, sizeof(connect_req))) > 0) {
+            if (bytes_read != (ssize_t)sizeof(connect_req) || connect_req.opcode != CONNECT) {
+                fprintf(stderr, "Invalid connect request.\n");
+                continue;
+            }
+
+        	handle_session(&dc, &connect_req);
+        }
+
+        if (close(reg_fd) == -1) {
+            perror("close error");
+        }
+
+    	if (bytes_read < 0) {
+            break;
+        }
+    }
+
+    unlink(register_fifo_name);
 
 	/* @deprecated
 	int next_file = 0;
@@ -308,7 +434,7 @@ int main(int argc, char **argv){
 		fprintf(stderr, "Failed to join waiter thread.\n");
 	}
 
-	free_conf_files(namelist, num_files);
+	//free_conf_files(namelist, num_files); @deprecated
 	datacenter_destroy(&dc);
 
 	return 0;
