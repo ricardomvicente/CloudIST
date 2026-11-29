@@ -4,6 +4,9 @@
 #include <fcntl.h> 			// O_RDONLY
 #include <dirent.h>
 #include <pthread.h>
+#include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
 
 #include "parser.h"
 #include "datacenter.h"
@@ -186,7 +189,7 @@ int main(int argc, char **argv){
 		parse_double_arg(argv[4], &cpu) != 0 ||
 		parse_size_t_arg(argv[5], &local_cores) != 0 ||
 		parse_size_t_arg(argv[6], &max_clients) != 0 || max_clients == 0 ||
-		register_fifo_name[0] != '\0' || strlen(register_fifo_name) < MAX_PIPE_PATH_LENGTH) {
+		register_fifo_name[0] == '\0' || strlen(register_fifo_name) >= MAX_PIPE_PATH_LENGTH) {
 		fprintf(stderr, "Invalid command line arguments.\n");
 		return 1;
 	}
@@ -219,8 +222,8 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
-	/* TODO Remove FIFO de registo se já existir de uma execução anterior */
-	if (unlink(register_fifo_name) != 0 && errno != ENOENT) {
+	/* Remove FIFO de registo se já existir de uma execução anterior */
+	if (unlink(register_fifo_name) != 0 && errno != ENOENT) { //ENOENT = No such file or directory
 		perror("unlink error");
 		stop_waiter(&dc);
 		pthread_join(waiter_tid, NULL);
@@ -228,7 +231,7 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
-	/* TODO Cria o FIFO de registo */
+	/* Cria o FIFO de registo */
 	if (mkfifo(register_fifo_name, 0666) != 0) {
 		perror("mkfifo error");
 		stop_waiter(&dc);
@@ -237,7 +240,7 @@ int main(int argc, char **argv){
 		return 1;
 	}
 
-	/* TODO Abre para leitura (bloqueia até um cliente abrir para escrita) */
+	/* Abre para leitura (bloqueia até um cliente abrir para escrita) */
 	int reg_fd = open(register_fifo_name, O_RDONLY);
 	if (reg_fd == -1) {
 		perror("open register fifo error");
