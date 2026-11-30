@@ -229,8 +229,21 @@ static int handle_reserve(DataCenter *dc, Session *session) {
 }
 
 static int handle_run(DataCenter *dc, Session *session) {
-    (void)dc;
-    (void)session;
+	char reservation_id[MAX_STRING_SIZE];
+	if (read_all(session->req_fd, reservation_id, sizeof(reservation_id)) != (ssize_t) sizeof(reservation_id)) {
+		perror("read error");
+		return 1;
+	}
+
+	reservation_id[MAX_STRING_SIZE - 1] = '\0';
+
+	char result = (char) datacenter_execute(dc, reservation_id);
+
+	if (write_all(session->resp_fd, &result, sizeof(char)) != 0) {
+		perror("write error");
+		return 1;
+	}
+
     return 0;
 }
 

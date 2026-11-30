@@ -225,9 +225,43 @@ int cloudIst_reserve(Reservation reservation) {
 }
 
 int cloudIst_run(char *reservation_id) {
-    (void) reservation_id;
-    //TODO: send run/arranca command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+    if (req_pipe_fd == -1 || resp_pipe_fd == -1) {
+        fprintf(stderr, "Client is not connected!\n");
+        return 1;
+    }
+
+    if (reservation_id == NULL || strlen(reservation_id) >= MAX_STRING_SIZE) {
+        return 1;
+    }
+    
+    char opcode = (char) EXE;
+    if (write_all(req_pipe_fd, &opcode, sizeof(char)) == -1) {
+        perror("write error");
+        close_session();
+        return 1;
+    }
+
+    char res_id[MAX_STRING_SIZE];
+    memset(res_id, 0, sizeof(res_id)); // TODO VERIFICAR COM O STOR SE É OVER KILL (= {0})
+    strncpy(res_id, reservation_id, MAX_STRING_SIZE - 1);
+
+    if (write_all(req_pipe_fd, res_id, sizeof(res_id)) == -1) {
+        perror("write error");
+        close_session();
+        return 1;
+    }
+
+    char resp_result;
+    if (read_all(resp_pipe_fd, &resp_result, sizeof(char)) != 1) {
+        perror("read error");
+        close_session();
+        return 1;
+    }
+
+    if (resp_result != 0) {
+        return 1;
+    }
+
     return 0;
 }
 
