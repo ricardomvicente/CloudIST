@@ -269,7 +269,9 @@ static void handle_session(DataCenter *dc, ConnectRequest *connect_req) {
             break;
         }
     }
-	// TODO (Ricardo): datacenter_disconnect(dc, session.client_id);
+	
+	datacenter_disconnect(dc, session.client_id);
+	
 	if (close(session.req_fd) == -1) {
 		perror("close error");
 	}

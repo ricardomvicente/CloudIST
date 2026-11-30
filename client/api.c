@@ -158,8 +158,19 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
 
 
 int cloudIst_disconnect(void){
-    //TODO close pipes
-    printf("Implement me pls\n");
+    if (req_pipe_fd == -1 || resp_pipe_fd == -1) {
+        fprintf(stderr, "Client is not connected!\n");
+        return 1;
+    }
+
+    char opcode = (char) DISCONNECT;
+    if (write_all(req_pipe_fd, &opcode, sizeof(char))  == -1) {
+        perror("write error");
+        close_session();
+        return 1;
+    }
+
+    close_session();
     return 0;
 }
 

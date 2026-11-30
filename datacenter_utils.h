@@ -60,6 +60,10 @@ int reservation_commit(DataCenter *dc, Reservation *reservation);
  */
 Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id);
 
+
+/*TODO FAZER COMENTARIOS*/
+void server_remove_vm(Server *server, VM *vm);
+
 /**
  * Creates the folder of every VM of the reservation and copies into it the
  * input folder of its VM type.

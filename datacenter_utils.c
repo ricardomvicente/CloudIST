@@ -248,7 +248,7 @@ Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id
 /**
  * Removes a VM from the server's hosted list. Must hold server->lock.
  */
-static void server_remove_vm(Server *server, VM *vm) {
+void server_remove_vm(Server *server, VM *vm) {
 	for(size_t j = 0; j < server->num_hosted_vms; j++) {
 		if(server->hosted_vms[j] == vm) {
 			memmove(&server->hosted_vms[j],

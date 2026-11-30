@@ -354,3 +354,43 @@ void datacenter_wait(unsigned int delay_ms){
   struct timespec delay = (struct timespec){delay_ms / 1000, (delay_ms % 1000) * 1000000};
   nanosleep(&delay, NULL);
 }
+
+
+void datacenter_disconnect(DataCenter *dc, unsigned int client_id) {
+  if (!dc->configured) {
+    return;
+  }
+
+  pthread_rwlock_wrlock(&dc->lock);
+
+  size_t i = 0;
+
+  while (i < dc->num_reservations) {
+    Reservation *res = &dc->reservations[i];
+
+    if (res->client_id == client_id && res->state == RES_STATE_PENDING) {
+      for (size_t j = 0; j < res->num_vms; j++) {
+        VM *vm = res->vms[j];
+        Server *server = vm->server;
+
+        pthread_mutex_lock(&server->lock);
+        resources_add(&server->available, vm->type->required);
+        server_remove_vm(server, vm);
+        pthread_mutex_unlock(&server->lock);
+        
+        free(vm);
+      }
+
+      memmove(&dc->reservations[i],
+              &dc->reservations[i + 1],
+              (dc->num_reservations - i - 1) * sizeof(Reservation));
+
+      dc->num_reservations--;
+    }
+    else {
+      i++;
+    }
+  }
+  
+  pthread_rwlock_unlock(&dc->lock);
+}

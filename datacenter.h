@@ -165,6 +165,9 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id);
 void datacenter_wait(unsigned int delay_ms);
 
 
+/*TODO FAZER COMENTARIOS*/
+void datacenter_disconnect(DataCenter *dc, unsigned int client_id);
+
 /**
  * Waits for any VM process to terminate and destroys it.
  * When there are no children, it ends if stop_waiter is set.
