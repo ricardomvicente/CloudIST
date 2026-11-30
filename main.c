@@ -206,8 +206,19 @@ static int handle_connect(DataCenter *dc, ConnectRequest *connect_req, Session *
 }
 
 static int handle_define(DataCenter *dc, Session *session) {
-    (void)dc;
-    (void)session;
+	VMType vm_type;
+	if (read_all(session->req_fd, &vm_type, sizeof(VMType)) != (ssize_t) sizeof(VMType)) {
+		perror("read error");
+		return 1;
+	}
+
+	char result = (char) datacenter_define_VM(dc, &vm_type);
+
+	if (write_all(session->resp_fd, &result, sizeof(char)) != 0) {
+		perror("write error");
+		return 1;
+	}
+
     return 0;
 }
 

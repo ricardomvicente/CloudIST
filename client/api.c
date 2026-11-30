@@ -12,6 +12,7 @@
 #include "parser.h"
 #include "filesystem.h"
 
+// TODO perguntar ao stor se é melhor assim ou com uma struct
 static int req_pipe_fd = -1;
 static int resp_pipe_fd = -1;
 static char req_path[MAX_PIPE_PATH_LENGTH];
@@ -98,8 +99,8 @@ int cloudIst_connect(char const* req_pipe_path, char const* resp_pipe_path, char
     }
 
     ConnectRequest req;
-    memset(&req, 0, sizeof(req)); //garante o padding
-    req.opcode = (char)CONNECT;
+    memset(&req, 0, sizeof(req)); // TODO perguntar ao stor se é overkill (= {0})  garante o padding
+    req.opcode = (char) CONNECT;
     strcpy(req.req_pipe_path, req_path); //tamanho certo garantido antes
     strcpy(req.resp_pipe_path, resp_path);
     req.client_id = client_id;
@@ -163,9 +164,45 @@ int cloudIst_disconnect(void){
 }
 
 int cloudIst_define(VMType vm_type) {
-    (void) vm_type;
-    //TODO: send define command to the server (through the request pipe) and wait for the response (through the response pipe)
-    printf("Implement me pls\n");
+    if (req_pipe_fd == -1 || resp_pipe_fd == -1) {
+        fprintf(stderr, "Client is not connected!\n");
+        return 1;
+    }
+
+    char opcode = (char) DEFINE;
+    
+    VMType req_vm_type;
+    memset(&req_vm_type, 0, sizeof(req_vm_type)); // TODO perguntar ao stor se é overkill (= {0})  garante o padding
+    strcpy(req_vm_type.id, vm_type.id);
+    strcpy(req_vm_type.input_folder, vm_type.input_folder);
+    strcpy(req_vm_type.exec_path, vm_type.exec_path);
+    req_vm_type.required.ram = vm_type.required.ram;
+    req_vm_type.required.disk = vm_type.required.disk;
+    req_vm_type.required.cpu = vm_type.required.cpu;
+
+    if (write_all(req_pipe_fd, &opcode, sizeof(char))  == -1) {
+        perror("write error");
+        close_session();
+        return 1;
+    }
+
+    if (write_all(req_pipe_fd, &req_vm_type, sizeof(VMType))  == -1) {
+        perror("write error");
+        close_session();
+        return 1;
+    }
+
+    char resp_result;
+    if (read_all(resp_pipe_fd, &resp_result, sizeof(char)) != 1) {
+        perror("read error");
+        close_session();
+        return 1;
+    }
+
+    if (resp_result != 0) {
+        return 1;
+    }
+
     return 0;
 }
 
