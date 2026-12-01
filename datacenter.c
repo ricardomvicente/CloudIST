@@ -243,13 +243,46 @@ void stop_waiter(DataCenter *dc) {
     pthread_rwlock_unlock(&dc->lock);
 }
 
+int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms,
+                    size_t *num_vms) {
+    if (!dc->configured) {
+        fprintf(stderr, "Data Center needs to be configured!\n");
+        return 1;
+    }
+    // Write mode so the state does not change while collecting the VMs
+    pthread_rwlock_wrlock(&dc->lock);
+
+    size_t count = 0;
+    for (size_t i = 0; i < dc->num_servers; i++) {
+        Server server = dc->servers[i];
+
+        for (size_t j = 0; j < server.num_hosted_vms && count < max_vms; j++) {
+            VM *vm = server.hosted_vms[j];
+            VMInfo *info = &vms[count++];
+
+            memset(info, 0, sizeof(VMInfo));
+            strncpy(info->vm_id, vm->id, MAX_VM_ID_STRING - 1);
+            strncpy(info->vm_type_id, vm->type->id, MAX_STRING_SIZE - 1);
+            info->client_id = (int)vm->client_id;
+            info->server_id = server.id;
+            info->vm_state = (char)vm->state;
+        }
+    }
+
+    *num_vms = count;
+
+    pthread_rwlock_unlock(&dc->lock);
+    return 0;
+}
+/* @deprecated
 int datacenter_list(DataCenter *dc) {
     if (!dc->configured) {
         fprintf(stderr, "Data Center needs to be configured!\n");
         return 1;
     }
     // Write mode so the state does not change while listing;
-    // stdout/stderr locked so the output of other threads is not mixed with the
+    // stdout/stderr locked so the output of other threads is not mixed with
+the
     // listing
     pthread_rwlock_wrlock(&dc->lock);
     flockfile(stdout);
@@ -268,14 +301,11 @@ int datacenter_list(DataCenter *dc) {
         resources_sub(&used, server.available);
 
         printf(" Server #%zu\n", server.id);
-        printf("   ├─ Resources Total     : %6.2f vCPUs | %3zu GB RAM | %3zu "
-               "GB Disk\n",
-               server.total.cpu, server.total.ram, server.total.disk);
-        printf("   ├─ Resources Used      : %6.2f vCPUs | %3zu GB RAM | %3zu "
-               "GB Disk\n",
-               used.cpu, used.ram, used.disk);
-        printf("   ├─ Resources Available : %6.2f vCPUs | %3zu GB RAM | %3zu "
-               "GB Disk\n",
+        printf("   ├─ Resources Total     : %6.2f vCPUs | %3zu GB RAM | %3zu
+" "GB Disk\n", server.total.cpu, server.total.ram, server.total.disk);
+        printf("   ├─ Resources Used      : %6.2f vCPUs | %3zu GB RAM | %3zu
+" "GB Disk\n", used.cpu, used.ram, used.disk); printf("   ├─ Resources
+Available : %6.2f vCPUs | %3zu GB RAM | %3zu " "GB Disk\n",
                server.available.cpu, server.available.ram,
                server.available.disk);
         printf("   └─ Hosted VMs (%zu):\n", server.num_hosted_vms);
@@ -288,8 +318,8 @@ int datacenter_list(DataCenter *dc) {
                 const char *prefix =
                     (j == server.num_hosted_vms - 1) ? "└──" : "├──";
 
-                printf("        %s VM ID : %-16s | Type: %-10s | State: %-10s",
-                       prefix, vm->id, vm->type ? vm->type->id : "Unknown",
+                printf("        %s VM ID : %-16s | Type: %-10s | State:
+%-10s", prefix, vm->id, vm->type ? vm->type->id : "Unknown",
                        vm_state_to_string(vm->state));
 
                 if (vm->state == VM_STATE_RUNNING) {
@@ -309,10 +339,11 @@ int datacenter_list(DataCenter *dc) {
     } else {
         for (size_t i = 0; i < dc->num_vm_types; i++) {
             VMType vt = dc->vm_types[i];
-            printf("  * Type ID: %-12s | Requirements: %.2f vCPU, %zu GB RAM, "
+            printf("  * Type ID: %-12s | Requirements: %.2f vCPU, %zu GB
+RAM, "
                    "%zu GB Disk\n",
-                   vt.id, vt.required.cpu, vt.required.ram, vt.required.disk);
-            printf("    ├─ Executable : %s\n", vt.exec_path);
+                   vt.id, vt.required.cpu, vt.required.ram,
+vt.required.disk); printf("    ├─ Executable : %s\n", vt.exec_path);
             printf("    └─ Input Dir  : %s\n\n", vt.input_folder);
         }
         printf("\n");
@@ -326,8 +357,8 @@ int datacenter_list(DataCenter *dc) {
     } else {
         for (size_t i = 0; i < dc->num_reservations; i++) {
             Reservation res = dc->reservations[i];
-            printf("  * Reservation ID: %-12s | State: %-8s | Total VMs: %zu\n",
-                   res.id, res_state_to_string(res.state), res.num_vms);
+            printf("  * Reservation ID: %-12s | State: %-8s | Total VMs:
+%zu\n", res.id, res_state_to_string(res.state), res.num_vms);
 
             printf("    ├─ Requested Pairs:\n");
             for (size_t k = 0; k < res.items_count; k++) {
@@ -341,9 +372,9 @@ int datacenter_list(DataCenter *dc) {
             } else {
                 for (size_t k = 0; k < res.num_vms; k++) {
                     VM *vm = res.vms[k];
-                    const char *prefix = (k == res.num_vms - 1) ? "└──" : "├──";
-                    printf("         %s ID: %-15s | Host Server: #%zu\n",
-                           prefix, vm->id, vm->server->id);
+                    const char *prefix = (k == res.num_vms - 1) ? "└──" :
+"├──"; printf("         %s ID: %-15s | Host Server: #%zu\n", prefix, vm->id,
+vm->server->id);
                 }
             }
             printf("\n");
@@ -359,7 +390,7 @@ int datacenter_list(DataCenter *dc) {
 
     return 0;
 }
-
+*/
 void datacenter_wait(unsigned int delay_ms) {
     struct timespec delay =
         (struct timespec){delay_ms / 1000, (delay_ms % 1000) * 1000000};

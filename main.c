@@ -296,8 +296,49 @@ static int handle_run(DataCenter *dc, Session *session) {
 }
 
 static int handle_list(DataCenter *dc, Session *session) {
-    (void)dc;
-    (void)session;
+    size_t max_vms = dc->num_servers * MAX_HOSTED_VMS;
+    VMInfo *vms = malloc(
+        max_vms * sizeof(VMInfo)); // TODO Evita ter de fazer wrlock pq tinha de
+                                   // ser exclusivo (ngm mexer para listar
+                                   // tudo)e deixa a secção crítica o mais curta
+                                   // possível, mas usa mais memória
+    ListHeader header;
+    memset(&header, 0, sizeof(header));
+
+    if (vms == NULL) {
+        fprintf(stderr, "Failed to allocate memory for VM list.\n");
+        header.result = 1;
+        header.num_vms = 0;
+        if (write_all(session->resp_fd, &header, sizeof(header)) != 0) {
+            perror("write error");
+            return 1;
+        }
+        return 0;
+    }
+
+    size_t num_vms = 0;
+    header.result = (char)datacenter_list(dc, vms, max_vms, &num_vms);
+    if (header.result == 0) {
+        header.num_vms = num_vms;
+    } else {
+        header.num_vms = 0;
+    }
+
+    if (write_all(session->resp_fd, &header, sizeof(header)) != 0) {
+        perror("write error");
+        free(vms);
+        return 1;
+    }
+
+    for (size_t i = 0; i < header.num_vms; i++) {
+        if (write_all(session->resp_fd, &vms[i], sizeof(VMInfo)) != 0) {
+            perror("write error");
+            free(vms);
+            return 1;
+        }
+    }
+
+    free(vms);
     return 0;
 }
 

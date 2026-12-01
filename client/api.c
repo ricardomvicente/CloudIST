@@ -326,12 +326,42 @@ int cloudIst_run(char *reservation_id) {
 }
 
 int cloudIst_list_vms() {
-    // TODO: send List command to the server (through the request pipe) and wait
-    // for the response (through the response pipe)
-    printf("Implement me pls\n");
+    if (req_pipe_fd == -1 || resp_pipe_fd == -1) {
+        fprintf(stderr, "Client is not connected!\n");
+        return 1;
+    }
 
-    // TODO: dont forget to print output to stdout using the format from
-    // function print_vm()
+    char opcode = (char)LIST;
+    if (write_all(req_pipe_fd, &opcode, sizeof(char)) != 1) {
+        perror("write error");
+        close_session();
+        return 1;
+    }
+
+    ListHeader header;
+    if (read_all(resp_pipe_fd, &header, sizeof(header)) != 1) {
+        perror("read error");
+        close_session();
+        return 1;
+    }
+
+    if (header.result != 0) {
+        return 1;
+    }
+
+    for (size_t i = 0; i < header.num_vms; i++) {
+        VMInfo vm;
+        if (read_all(resp_pipe_fd, &vm, sizeof(vm)) != 1) {
+            perror("read error");
+            close_session();
+            return 1;
+        }
+        vm.vm_id[MAX_VM_ID_STRING - 1] = '\0';
+        vm.vm_type_id[MAX_STRING_SIZE - 1] = '\0';
+
+        print_vm(vm.vm_id, vm.vm_type_id, vm.server_id, vm.vm_state);
+    }
+
     return 0;
 }
 
@@ -368,7 +398,7 @@ int send_command(ParsedCommand *cmd) {
         if (cloudIst_list_vms()) {
             fprintf(stderr, "Failed to list VMs.\n");
         } else {
-            printf("show list");
+            printf("show list"); // TODO isto está sem o \n. Devo acrescentar?
         }
         break;
 

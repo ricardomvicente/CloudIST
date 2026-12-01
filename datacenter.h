@@ -7,6 +7,7 @@
 
 #include "constants.h"
 #include "filesystem.h"
+#include "protocol.h"
 #include "resources.h"
 
 typedef struct VMType {
@@ -144,15 +145,32 @@ int datacenter_define_VM(DataCenter *dc, struct VMType *type);
 int datacenter_reserve(DataCenter *dc, Reservation *reservation,
                        unsigned int client_id);
 
-/**
+/*@deprecated
  * Lists the current state of the Data Center.
  *
  * @param dc Pointer to a Data Center.
  *
  * @return 0 on success.
  * @return 1 on error.
- */
+
 int datacenter_list(DataCenter *dc);
+*/
+
+/**
+ * Collects information about all VMs currently
+ * allocated on the Data Center servers.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param vms Output array where VM information will be stored.
+ * @param max_vms Maximum number of entries that fit in vms.
+ * @param num_vms Output pointer where the number of collected VMs
+ * will be stored
+ *
+ * @return 0 on success.
+ * @return 1 on error.
+ */
+int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms,
+                    size_t *num_vms);
 
 /**
  * Executes a reservation, launching the VMs.
