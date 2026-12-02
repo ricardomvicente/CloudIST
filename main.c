@@ -21,6 +21,110 @@ typedef struct {
     unsigned int client_id;
 } Session;
 
+typedef struct {
+    ConnectRequest *items;
+    size_t capacity;
+    size_t prod_idx;
+    size_t cons_idx;
+    size_t count;
+    int closed;
+    pthread_mutex_t mutex;
+    pthread_cond_t not_full;
+    pthread_cond_t not_empty;
+} ConnectionBuffer;
+
+
+static int buffer_init(ConnectionBuffer *buffer, size_t capacity) {
+    buffer->items = malloc(capacity * sizeof(ConnectRequest));
+    
+    if (buffer->items == NULL) {
+        fprintf(stderr, "Failed to allocate connection buffer.\n");
+        return 1;
+    }
+
+    buffer->capacity = capacity;
+    buffer->cons_idx = 0;
+    buffer->prod_idx = 0;
+    buffer->count = 0;
+    buffer->closed = 0;
+
+    if(pthread_mutex_init(&buffer->mutex, NULL) != 0) {
+        free(buffer->items);
+        return 1;
+    }
+
+    if(pthread_cond_init(&buffer->not_full, NULL) != 0) {
+        pthread_mutex_destroy(&buffer->mutex);
+        free(buffer->items);
+        return 1;
+    }
+    
+    if(pthread_cond_init(&buffer->not_empty, NULL) != 0) {
+        pthread_mutex_destroy(&buffer->mutex);
+        pthread_cond_destroy(&buffer->not_full);
+        free(buffer->items);
+        return 1;
+    }
+
+    return 0;
+}
+
+static void buffer_destroy(ConnectionBuffer *buffer) {
+    pthread_mutex_destroy(&buffer->mutex);
+    pthread_cond_destroy(&buffer->not_full);
+    pthread_cond_destroy(&buffer->not_empty);
+    free(buffer->items);
+    buffer->items = NULL; // Dangling pointer
+}
+
+static void buffer_insert(ConnectionBuffer *buffer, const ConnectRequest *req) {
+    pthread_mutex_lock(&buffer->mutex);
+    
+    while(buffer->count == buffer->capacity && !buffer->closed) {
+        pthread_cond_wait(&buffer->not_full, &buffer->mutex);
+    }
+
+    if (!buffer->closed) {
+        buffer->items[buffer->prod_idx] = *req;
+        buffer->prod_idx = (buffer->prod_idx + 1) % buffer->capacity;
+        buffer->count++;
+        pthread_cond_signal(&buffer->not_empty);
+    }
+    
+    pthread_mutex_unlock(&buffer->mutex);
+}
+
+static int buffer_get(ConnectionBuffer *buffer, ConnectRequest *req) {
+    pthread_mutex_lock(&buffer->mutex);
+
+    while(buffer->count == 0 && !buffer->closed) {
+        pthread_cond_wait(&buffer->not_empty, &buffer->mutex);
+    }
+
+    if (buffer->count == 0 && buffer->closed) {
+        pthread_mutex_unlock(&buffer->mutex);
+        return 1;
+    }
+
+    *req = buffer->items[buffer->cons_idx];
+    buffer->cons_idx = (buffer->cons_idx + 1) % buffer->capacity;
+    buffer->count--;
+
+    pthread_cond_signal(&buffer->not_full);
+
+    pthread_mutex_unlock(&buffer->mutex);
+
+    return 0;
+}
+
+static void buffer_close(ConnectionBuffer *buffer) {
+    pthread_mutex_lock(&buffer->mutex);
+    buffer->closed = 1;
+    pthread_cond_broadcast(&buffer->not_empty);
+    pthread_cond_broadcast(&buffer->not_full);
+    pthread_mutex_unlock(&buffer->mutex);
+}
+
 /* @deprecated
  * Runs every command of a .conf file.
 static int process_file(int fd, DataCenter *dc) {
@@ -190,9 +294,7 @@ static int handle_connect(DataCenter *dc, ConnectRequest *connect_req,
     }
 
     ConnectResponse connect_resp;
-    memset(&connect_resp, 0,
-           sizeof(connect_resp)); // TODO Perguntar ao stor se isto nao é
-                                  // overkill (={0} faz quase o msm)
+    memset(&connect_resp, 0, sizeof(connect_resp));
     connect_resp.result = 0;
     connect_resp.num_servers = dc->num_servers;
     connect_resp.ram = dc->servers[0].total.ram;

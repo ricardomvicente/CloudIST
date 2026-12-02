@@ -398,7 +398,7 @@ int send_command(ParsedCommand *cmd) {
         if (cloudIst_list_vms()) {
             fprintf(stderr, "Failed to list VMs.\n");
         } else {
-            printf("show list"); // TODO isto está sem o \n. Devo acrescentar?
+            printf("show list\n"); // TODO isto está sem o \n. Devo acrescentar?
         }
         break;
 

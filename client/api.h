@@ -56,12 +56,6 @@ typedef struct {
   char vm_state;
 } VMInfo;
 
-/* TODO VER RESPOSTA DO MIGUEL
-typedef struct {
-  char opcode;
-  VMType vm_type;
-} DefineRequest;
-*/
 
 /// Connects to an CloudIst server.
 /// @param req_pipe_path Path to the name pipe to be created for requests.
