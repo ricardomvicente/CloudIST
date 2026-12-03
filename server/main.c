@@ -33,6 +33,11 @@ typedef struct {
     pthread_cond_t not_empty;
 } ConnectionBuffer;
 
+typedef struct {
+    DataCenter *dc;
+    ConnectionBuffer *buffer;
+} worker_args_t;
+
 
 static int buffer_init(ConnectionBuffer *buffer, size_t capacity) {
     buffer->items = malloc(capacity * sizeof(ConnectRequest));
@@ -124,6 +129,7 @@ static void buffer_close(ConnectionBuffer *buffer) {
     pthread_cond_broadcast(&buffer->not_full);
     pthread_mutex_unlock(&buffer->mutex);
 }
+
 
 /* @deprecated
  * Runs every command of a .conf file.
@@ -492,6 +498,19 @@ static void handle_session(DataCenter *dc, ConnectRequest *connect_req) {
     }
 }
 
+
+static void *worker_thread_fn(void *arg) {
+    worker_args_t const *args = (worker_args_t const *) arg;
+    ConnectRequest connect_req;
+
+    while (buffer_get(args->buffer, &connect_req) == 0) {
+        handle_session(args->dc, &connect_req);
+    }
+
+    return NULL;
+}
+
+
 int main(int argc, char **argv) {
     DataCenter dc;
     datacenter_init(&dc);
@@ -574,6 +593,52 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    ConnectionBuffer buffer;
+    if (buffer_init(&buffer, max_clients) != 0) {
+        unlink(register_fifo_name);
+        stop_waiter(&dc);
+        pthread_join(waiter_tid, NULL);
+        datacenter_destroy(&dc);
+        return 1;
+    }
+
+    worker_args_t worker_args;
+    worker_args.dc = &dc;
+    worker_args.buffer = &buffer;
+
+    pthread_t *worker_tids = malloc(max_clients * sizeof(pthread_t));
+    if (worker_tids == NULL) {
+        fprintf(stderr, "Failed to allocate worker threads.\n");
+        buffer_destroy(&buffer);
+        unlink(register_fifo_name);
+        stop_waiter(&dc);
+        pthread_join(waiter_tid, NULL);
+        datacenter_destroy(&dc);
+        return 1;
+    }
+
+    for (size_t created = 0; created < max_clients; created++) {
+        if (pthread_create(&worker_tids[created], NULL, worker_thread_fn, (void *)&worker_args) != 0) {
+            fprintf(stderr, "Failed to creat worker thread.\n");
+            buffer_close(&buffer);
+
+            for (size_t i = 0; i < created; i++) {
+                pthread_join(worker_tids[i], NULL);
+            }
+
+            free(worker_tids);
+            buffer_destroy(&buffer);
+            unlink(register_fifo_name);
+            stop_waiter(&dc);
+            pthread_join(waiter_tid, NULL);
+            datacenter_destroy(&dc);
+            return 1;
+        }
+    }
+
+
+
+
     /* Abre para leitura (bloqueia até um cliente abrir para escrita) */
     while (1) {
         int reg_fd = open(register_fifo_name, O_RDONLY);
@@ -592,7 +657,7 @@ int main(int argc, char **argv) {
                 continue;
             }
 
-            handle_session(&dc, &connect_req);
+            buffer_insert(&buffer, &connect_req);
         }
 
         if (close(reg_fd) == -1) {
@@ -605,6 +670,16 @@ int main(int argc, char **argv) {
     }
 
     unlink(register_fifo_name);
+
+    buffer_close(&buffer);
+    for (size_t i = 0; i < max_clients; i++) {
+        if (pthread_join(worker_tids[i], NULL) != 0) {
+            fprintf(stderr, "Failed to join worker thread.\n");
+        }
+    }
+
+    free(worker_tids);
+    buffer_destroy(&buffer);
 
     /* @deprecated
     int next_file = 0;
