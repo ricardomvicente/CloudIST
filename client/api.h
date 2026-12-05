@@ -22,6 +22,7 @@ typedef struct {
   char req_pipe_path[MAX_PIPE_PATH_LENGTH];
   char resp_pipe_path[MAX_PIPE_PATH_LENGTH];
   unsigned int client_id;
+  pid_t client_pid;
 } ConnectRequest;
 
 typedef struct {
@@ -34,6 +35,7 @@ typedef struct {
 
 typedef struct {
   char reservation_id[MAX_STRING_SIZE];
+  size_t timeout;
   size_t items_count;
 } ReserveHeader;
 

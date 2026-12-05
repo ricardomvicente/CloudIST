@@ -10,7 +10,10 @@
 #include <signal.h>
 #include <errno.h>
 
+static int timed_out = 0;
+
 void run_commands(int);
+static void sig_handler(int sig);
 
 int main(int argc, char **argv){
     if (argc != 5 && argc != 6) {
@@ -47,6 +50,10 @@ int main(int argc, char **argv){
     }
     client_id = (unsigned int) parsed_long;
     
+    if (signal(SIGUSR1, sig_handler) == SIG_ERR) {
+      exit(EXIT_FAILURE);
+    }
+
     if (cloudIst_connect(req_pipe_path, resp_pipe_path, register_pipe_path, client_id)) {
         return 1;
     }
@@ -73,7 +80,7 @@ void run_commands(int fd) {
             fflush(stdout);
         }
 
-    while (1) {
+    while (!timed_out) {
         if (fd == STDIN_FILENO) {
             printf("> ");
             fflush(stdout);
@@ -92,5 +99,24 @@ void run_commands(int fd) {
            //EOC and CMD_INVALID should not be passed to send_command
            break;
         }
+    }
+}
+
+static void sig_handler(int sig) {
+    if (sig == SIGUSR1) {
+        const char msg[] = "Reservation timed out. Exiting...\n";
+
+        size_t size = sizeof(msg) - 1;
+        size_t bytes_written = 0;
+
+        while (bytes_written < size) {
+            ssize_t result = write(STDERR_FILENO, msg + bytes_written, size - bytes_written);
+            if (result <= 0) {
+                break;
+            }
+            bytes_written += (size_t)result;
+        }
+
+        timed_out = 1;
     }
 }

@@ -7,32 +7,34 @@
 
 /* Tem de ser igual a client/api.h */
 typedef enum {
-        CONNECT = 1,
-        DISCONNECT = 2,
-        DEFINE = 3,
-        RESERVE = 4,
-        EXE = 5,
-        LIST = 6,
-        NOOP = 7
+    CONNECT = 1,
+    DISCONNECT = 2,
+    DEFINE = 3,
+    RESERVE = 4,
+    EXE = 5,
+    LIST = 6,
+    NOOP = 7
 } Opcode;
 
 typedef struct {
-        char opcode;
-        char req_pipe_path[MAX_PIPE_PATH_LENGTH];
-        char resp_pipe_path[MAX_PIPE_PATH_LENGTH];
-        unsigned int client_id;
+    char opcode;
+    char req_pipe_path[MAX_PIPE_PATH_LENGTH];
+    char resp_pipe_path[MAX_PIPE_PATH_LENGTH];
+    unsigned int client_id;
+    pid_t client_pid;
 } ConnectRequest;
 
 typedef struct {
-        char result;
-        size_t num_servers;
-        size_t ram;
-        size_t disk;
-        double cpus;
+    char result;
+    size_t num_servers;
+    size_t ram;
+    size_t disk;
+    double cpus;
 } ConnectResponse;
 
 typedef struct {
     char reservation_id[MAX_STRING_SIZE];
+    size_t timeout;
     size_t items_count;
 } ReserveHeader;
 

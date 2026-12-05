@@ -390,6 +390,11 @@ size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
     return 0;
   }
 
+  if(read_size_t(fd, &tmp.timeout, &delimiter) != 0) {
+    cleanup(fd, delimiter);
+    return 0;
+  }
+
   // Parse VM type and Number of VMs being reserved pairs.
   tmp.items_count = 0;
   while(tmp.items_count < max_pairs){

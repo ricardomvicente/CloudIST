@@ -430,8 +430,7 @@ int main(int argc, char **argv) {
 
         ConnectRequest connect_req;
         ssize_t bytes_read;
-        while ((bytes_read =
-                    read_all(reg_fd, &connect_req, sizeof(connect_req))) > 0) {
+        while ((bytes_read = read_all(reg_fd, &connect_req, sizeof(connect_req))) > 0) {
             if (bytes_read != (ssize_t)sizeof(connect_req) ||
                 connect_req.opcode != CONNECT) {
                 fprintf(stderr, "Invalid connect request.\n");

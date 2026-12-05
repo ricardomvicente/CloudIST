@@ -105,12 +105,12 @@ int cloudIst_connect(char const *req_pipe_path, char const *resp_pipe_path,
     }
 
     ConnectRequest req;
-    memset(&req, 0, sizeof(req)); // TODO perguntar ao stor se é overkill (=
-                                  // {0}) garante o padding
+    memset(&req, 0, sizeof(req));
     req.opcode = (char)CONNECT;
     strcpy(req.req_pipe_path, req_path); // tamanho certo garantido antes
     strcpy(req.resp_pipe_path, resp_path);
     req.client_id = client_id;
+    req.client_pid = getpid();
 
     int server_fd = open(server_pipe_path, O_WRONLY);
     if (server_fd == -1) {
@@ -246,6 +246,7 @@ int cloudIst_reserve(Reservation reservation) {
     ReserveHeader header;
     memset(&header, 0, sizeof(header));
     strncpy(header.reservation_id, reservation.id, MAX_STRING_SIZE - 1);
+    header.timeout = reservation.timeout;
     header.items_count = reservation.items_count;
 
     if (write_all(req_pipe_fd, &header, sizeof(header)) != 1) {
