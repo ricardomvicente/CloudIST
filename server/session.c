@@ -9,9 +9,9 @@
 #include "constants.h"
 #include "filesystem.h"
 
-static int handle_connect(DataCenter *dc, ConnectRequest *connect_req,
-                          Session *session) {
+static int handle_connect(DataCenter *dc, ConnectRequest *connect_req, Session *session) {
     session->client_id = connect_req->client_id;
+    session->client_pid = connect_req->client_pid;
 
     session->req_fd = open(connect_req->req_pipe_path, O_RDONLY);
     if (session->req_fd == -1) {
@@ -78,6 +78,9 @@ static int handle_reserve(DataCenter *dc, Session *session) {
     if (valid) {
         strncpy(res.id, header.reservation_id, MAX_STRING_SIZE - 1);
         res.items_count = header.items_count;
+        
+        res.timeout = header.timeout;
+        res.client_pid = session->client_pid;
     }
     // Lê do pipe quer seja válido ou não (de
     // modo a avançar até ao fim do pipe e estar pronto

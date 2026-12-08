@@ -7,6 +7,7 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <time.h>
 
 VMType *VMType_exists(DataCenter *dc, const char *type_id) {
     for (size_t i = 0; i < dc->num_vm_types; i++) {
@@ -377,6 +378,7 @@ void vm_terminated(DataCenter *dc, pid_t pid, int status) {
 
     pthread_mutex_lock(&dc->res_lock);
     vm->state = VM_STATE_TERMINATED;
+    timeout_vm_ended(dc, pid);
     pthread_mutex_unlock(&dc->res_lock);
 
     pthread_rwlock_unlock(&dc->lock);
@@ -432,6 +434,11 @@ static long calc_cpulimit(DataCenter *dc, VM *vm) {
 void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path,
                     const char *limit_str) {
     struct rlimit lim;
+
+    if (setpgid(0, 0) == -1) {
+        perror("setgpid error");
+        _exit(127);
+    }
 
     lim.rlim_cur = (rlim_t)vm->type->required.ram << 30; // GB -> bytes
     lim.rlim_max = lim.rlim_cur;
@@ -537,4 +544,88 @@ const char *res_state_to_string(ReservationState state) {
     default:
         return "UNKNOWN";
     }
+}
+
+int compare_time(struct timespec a, struct timespec b) {  // TODO retorna 1 se o tempo a por antes do b (0 caso contrario)
+    if (a.tv_sec < b.tv_sec || (a.tv_sec == b.tv_sec && a.tv_nsec < b.tv_nsec)) {
+        return 1;
+    }
+    return 0;
+}
+
+void timeout_add(DataCenter *dc, char *reservation_id) {
+    pthread_rwlock_rdlock(&dc->lock);   // TODO por causa disconnect que faz memmove
+    pthread_mutex_lock(&dc->res_lock);
+
+    Reservation *res = NULL;
+        // TODO procura pelo id porque as vms já estão a correr logo já podem ter termindado
+    for (size_t i = 0; i < dc->num_reservations; i++) {
+        if (res != NULL) {
+            break;
+        }
+
+        if (strcmp(dc->reservations[i].id, reservation_id) == 0) {
+            res = &dc->reservations[i];
+        }
+    }
+
+    pthread_mutex_lock(&dc->timeout_lock);
+
+    if (res != NULL && dc->num_timeouts < MAX_RESERVATIONS) {
+        Timeout *t = &dc->timeouts[dc->num_timeouts];
+
+        t->num_pids = 0;
+
+        for (size_t i = 0; i < res->num_vms; i++) {
+            if (res->vms[i]->state == VM_STATE_RUNNING) {
+                t->pids[t->num_pids] = res->vms[i]->pid;
+                t->num_pids++;
+            }
+        }
+
+        if (t->num_pids > 0) {
+            t->client_id = res->client_id;
+            t->client_pid = res->client_pid;
+            t->sigterm_sent = 0;
+            clock_gettime(CLOCK_REALTIME, &t->when);
+            t->when.tv_sec += (time_t) res->timeout;
+
+            dc->num_timeouts++;
+            pthread_cond_signal(&dc->timeout_cond);
+        }
+    }
+
+    pthread_mutex_unlock(&dc->timeout_lock);
+    pthread_mutex_unlock(&dc->res_lock);
+    pthread_rwlock_unlock(&dc->lock);
+}
+
+void timeout_vm_ended(DataCenter *dc, pid_t pid) {
+    pthread_mutex_lock(&dc->timeout_lock);
+    
+    for (size_t i = 0; i < dc->num_timeouts; i++) {
+        Timeout *t = &dc->timeouts[i];
+
+        for (size_t j = 0; j < t->num_pids ; j++) {
+            if (t->sigterm_sent) {
+                break;
+            }
+
+            if (t->pids[j] == pid) {
+                t->num_pids--;
+                t->pids[j] = t->pids[t->num_pids];
+
+                if (t->num_pids == 0) {
+                    dc->num_timeouts--;
+                    dc->timeouts[i] = dc->timeouts[dc->num_timeouts];
+
+                    pthread_cond_signal(&dc->timeout_cond);
+                }
+
+                pthread_mutex_unlock(&dc->timeout_lock);
+                return ;
+            }
+        }
+    }
+    pthread_mutex_unlock(&dc->timeout_lock);
 }

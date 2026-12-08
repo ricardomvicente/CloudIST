@@ -15,3 +15,5 @@
 #define VM_REFRESH_MS          10             // Waiter pause when no VM is running
 
 #define MAX_PIPE_PATH_LENGTH   40
+
+#define KILL_DELAY             2            // Time between SIGTERM and SIGKILL in seconds

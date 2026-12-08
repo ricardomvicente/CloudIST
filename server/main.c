@@ -355,12 +355,23 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    pthread_t timeout_tid;
+    if (pthread_create(&timeout_tid, NULL, timeout_thread_fn, (void *)&dc) != 0) {
+        fprintf(stderr, "Failed to create timeout thread.\n");
+        stop_waiter(&dc);
+        pthread_join(waiter_tid, NULL);
+        datacenter_destroy(&dc);
+        return 1;
+    }
+
     /* Remove FIFO de registo se já existir de uma execução anterior */
     if (unlink(register_fifo_name) != 0 &&
         errno != ENOENT) { // ENOENT = No such file or directory
         perror("unlink error");
         stop_waiter(&dc);
         pthread_join(waiter_tid, NULL);
+        stop_timeouts(&dc);
+        pthread_join(timeout_tid, NULL);
         datacenter_destroy(&dc);
         return 1;
     }
@@ -370,6 +381,8 @@ int main(int argc, char **argv) {
         perror("mkfifo error");
         stop_waiter(&dc);
         pthread_join(waiter_tid, NULL);
+        stop_timeouts(&dc);
+        pthread_join(timeout_tid, NULL);
         datacenter_destroy(&dc);
         return 1;
     }
@@ -379,6 +392,8 @@ int main(int argc, char **argv) {
         unlink(register_fifo_name);
         stop_waiter(&dc);
         pthread_join(waiter_tid, NULL);
+        stop_timeouts(&dc);
+        pthread_join(timeout_tid, NULL);
         datacenter_destroy(&dc);
         return 1;
     }
@@ -394,6 +409,8 @@ int main(int argc, char **argv) {
         unlink(register_fifo_name);
         stop_waiter(&dc);
         pthread_join(waiter_tid, NULL);
+        stop_timeouts(&dc);
+        pthread_join(timeout_tid, NULL);
         datacenter_destroy(&dc);
         return 1;
     }
@@ -412,6 +429,8 @@ int main(int argc, char **argv) {
             unlink(register_fifo_name);
             stop_waiter(&dc);
             pthread_join(waiter_tid, NULL);
+            stop_timeouts(&dc);
+            pthread_join(timeout_tid, NULL);
             datacenter_destroy(&dc);
             return 1;
         }
@@ -512,11 +531,15 @@ int main(int argc, char **argv) {
 
     pthread_mutex_destroy(&lock_file);
     */
+
     // All files processed: the waiter ends once no VMs are left
     stop_waiter(&dc);
     if (pthread_join(waiter_tid, NULL) != 0) {
         fprintf(stderr, "Failed to join waiter thread.\n");
     }
+
+    stop_timeouts(&dc);
+    pthread_join(timeout_tid, NULL);
 
     // free_conf_files(namelist, num_files); @deprecated
     datacenter_destroy(&dc);

@@ -10,6 +10,20 @@
 #include "protocol.h"
 #include "resources.h"
 
+
+typedef struct {
+    pid_t pids[MAX_RESERVATION_VMS];    // TODO APÓS O SIGTERM A RESERVA PODE JÁ TER SIDO APAGADA
+    size_t num_pids;
+
+    size_t client_id;
+    pid_t client_pid;
+
+    struct timespec when;       // TODO ESTRUTURA PRECISA PARA O PTHREAD_COND_DWAIT()
+
+    int sigterm_sent;
+} Timeout;
+
+
 typedef struct VMType {
     char id[MAX_STRING_SIZE];         // Id of VM type. eg: "V1"
     char input_folder[MAX_PATH_SIZE]; // Folder with input for executable
@@ -85,17 +99,20 @@ typedef struct DataCenter {
 
     Reservation reservations[MAX_RESERVATIONS];
     size_t num_reservations;
-    pthread_mutex_t res_lock; // Protects reservations, num_reservations and the
-                              // pid/state of the VMs
+    pthread_mutex_t res_lock; // Protects reservations, num_reservations and the pid/state of the VMs
 
     int configured; // Wheter the datacenter is configured or not.
-    size_t
-        local_cores; // Local cores given to CloudIST (used to compute CPULIMIT)
+    size_t local_cores; // Local cores given to CloudIST (used to compute CPULIMIT)
 
-    pthread_rwlock_t
-        lock; // Read: R, A, waiter, VM release | Write: D, L, stop_waiter
-    int stop_waiter; // Set to 1 by main (in write mode) to end the waiter
-                     // thread
+    pthread_rwlock_t lock; // Read: R, A, waiter, VM release | Write: D, L, stop_waiter
+
+    int stop_waiter; // Set to 1 by main (in write mode) to end the waiter thread
+
+    Timeout timeouts[MAX_RESERVATIONS];
+    size_t num_timeouts;
+    int stop_timeouts;
+    pthread_mutex_t timeout_lock;
+    pthread_cond_t timeout_cond;
 } DataCenter;
 
 /**
@@ -122,8 +139,7 @@ void datacenter_destroy(DataCenter *dc);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_configure(DataCenter *dc, size_t num_pcs, Resources *resources,
-                         size_t local_cores);
+int datacenter_configure(DataCenter *dc, size_t num_pcs, Resources *resources, size_t local_cores);
 
 /**
  * Defines a VM for the Data Center
@@ -146,8 +162,7 @@ int datacenter_define_VM(DataCenter *dc, struct VMType *type);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_reserve(DataCenter *dc, Reservation *reservation,
-                       unsigned int client_id);
+int datacenter_reserve(DataCenter *dc, Reservation *reservation, unsigned int client_id);
 
 /*@deprecated
  * Lists the current state of the Data Center.
@@ -173,8 +188,7 @@ int datacenter_list(DataCenter *dc);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms,
-                    size_t *num_vms);
+int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms, size_t *num_vms);
 
 /**
  * Executes a reservation, launching the VMs.
@@ -213,5 +227,11 @@ void *waiter_thread_fn(void *arg);
  * @param dc Pointer to a Data Center.
  */
 void stop_waiter(DataCenter *dc);
+
+/* TODO FAZER COMENTÁRIOS */
+void *timeout_thread_fn(void *arg);
+
+/* TODO FAZER COMENTÁRIOS */
+void stop_timeouts(DataCenter *dc);
 
 #endif // DATACENTER__H

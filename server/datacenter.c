@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <signal.h>
 
 /**
  * Adds a VM type. Must be called with dc->lock in write mode.
@@ -62,11 +63,12 @@ void datacenter_destroy(DataCenter *dc) {
     if (dc->configured) {
         pthread_rwlock_destroy(&dc->lock);
         pthread_mutex_destroy(&dc->res_lock);
+        pthread_mutex_destroy(&dc->timeout_lock);
+        pthread_cond_destroy(&dc->timeout_cond);
     }
 }
 
-int datacenter_configure(DataCenter *dc, size_t num_servers,
-                         Resources *resources, size_t local_cores) {
+int datacenter_configure(DataCenter *dc, size_t num_servers, Resources *resources, size_t local_cores) {
     if (dc->configured) {
         fprintf(stderr, "Data Center is already configured!\n");
         return 1;
@@ -123,10 +125,29 @@ int datacenter_configure(DataCenter *dc, size_t num_servers,
         return 1;
     }
 
+    if (pthread_mutex_init(&dc->timeout_lock, NULL) != 0 ||
+        pthread_cond_init(&dc->timeout_cond, NULL) != 0) {
+        fprintf(stderr, "Failed to initialize timeout lock.\n");
+
+        pthread_mutex_destroy(&dc->res_lock);
+        pthread_rwlock_destroy(&dc->lock);
+
+        for (size_t i = 0; i < num_servers; i++) {
+            pthread_mutex_destroy(&dc->servers[i].lock);
+        }
+
+        free(dc->servers);
+        dc->servers = NULL;
+        return 1;
+    }
+
+
     dc->num_servers = num_servers;
     dc->local_cores = local_cores;
     dc->stop_waiter = 0;
     dc->configured = 1;
+    dc->num_timeouts = 0;
+    dc->stop_timeouts = 0;
 
     return 0;
 }
@@ -200,6 +221,7 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id) {
     }
 
     release_failed_vms(dc, &local, launched);
+    timeout_add(dc, local.id);
 
     // VMs that failed to launch have no process, so the waiter never sees them:
     // if the launched ones already ended, the reservation must end here.
@@ -402,6 +424,14 @@ void datacenter_disconnect(DataCenter *dc, unsigned int client_id) {
         return;
     }
 
+    pthread_mutex_lock(&dc->timeout_lock);
+    for (size_t i = 0; i < dc->num_timeouts; i++) {
+        if (dc->timeouts[i].client_id == client_id) {
+            dc->timeouts[i].client_pid = 0;
+        }
+    }
+    pthread_mutex_unlock(&dc->timeout_lock);
+
     pthread_rwlock_wrlock(&dc->lock);
 
     size_t i = 0;
@@ -432,4 +462,75 @@ void datacenter_disconnect(DataCenter *dc, unsigned int client_id) {
     }
 
     pthread_rwlock_unlock(&dc->lock);
+}
+
+static void process_timeouts(DataCenter *dc, struct timespec now) {
+    size_t i = 0;
+    while (i < dc->num_timeouts) {
+        Timeout *t = &dc->timeouts[i];
+
+
+        if (compare_time(now, t->when)) {
+            i++;
+        }
+        else if (!t->sigterm_sent) {
+            for (size_t j = 0; j < t->num_pids; j++) {
+                pid_t group = -t->pids[j];
+                kill(group, SIGTERM);
+            }
+
+            t->sigterm_sent = 1;
+            t->when.tv_sec += KILL_DELAY;
+            i++;
+        }
+        else {
+            for (size_t j = 0; j < t->num_pids; j++) {
+                pid_t group = -t->pids[j];
+                if (kill(group, 0) == 0) {   // 0 - ainda tem processos vivos
+                    kill(group, SIGKILL);
+                }
+            }
+
+            if (t->client_pid > 0) {
+                kill(t->client_pid, SIGUSR1);
+            }
+
+            dc->num_timeouts--;
+            dc->timeouts[i] = dc->timeouts[dc->num_timeouts];
+        }
+    }
+}
+
+void *timeout_thread_fn(void *arg) {
+    DataCenter *dc = (DataCenter *) arg;
+
+    pthread_mutex_lock(&dc->timeout_lock);
+
+    while (!dc->stop_timeouts) {
+        if (dc->num_timeouts == 0) {
+            pthread_cond_wait(&dc->timeout_cond, &dc->timeout_lock);
+            continue;
+        }
+
+        struct timespec next = dc->timeouts[0].when;
+        for (size_t i = 1; i < dc->num_timeouts; i++) {
+            if (compare_time(dc->timeouts[i].when, next)) {
+                next = dc->timeouts[i].when;
+            }
+        }
+
+        if (pthread_cond_timedwait(&dc->timeout_cond, &dc->timeout_lock, &next) == ETIMEDOUT) {
+            process_timeouts(dc, next);
+        }
+    }
+
+    pthread_mutex_unlock(&dc->timeout_lock);
+    return NULL;
+}
+
+void stop_timeouts(DataCenter *dc) {
+    pthread_mutex_lock(&dc->timeout_lock);
+    dc->stop_timeouts = 1;
+    pthread_cond_signal(&dc->timeout_cond);
+    pthread_mutex_unlock(&dc->timeout_lock);
 }

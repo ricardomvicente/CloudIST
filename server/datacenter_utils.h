@@ -175,4 +175,13 @@ void reservation_unlock_servers(DataCenter *dc, Reservation *reservation);
  */
 int reservation_insert(DataCenter *dc, Reservation *reservation);
 
+/* TODO FAZER COMENTÁRIOS */
+int compare_time(struct timespec a, struct timespec b); // retorna 1 se o tempo a por antes do b (0 caso contrario)
+
+/* TODO FAZER COMENTÁRIOS */
+void timeout_add(DataCenter *dc, char *reservation_id);
+
+/* TODO FAZER COMENTÁRIOS */
+void timeout_vm_ended(DataCenter *dc, pid_t pid);
+
 #endif // DATACENTER_UTILS__H

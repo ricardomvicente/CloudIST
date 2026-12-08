@@ -8,6 +8,7 @@ typedef struct {
     int req_fd;
     int resp_fd;
     unsigned int client_id;
+    pid_t client_pid;
 } Session;
 
 /*TODO FAZER COMENTÁRIOS*/
