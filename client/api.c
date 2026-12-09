@@ -12,7 +12,6 @@
 #include "filesystem.h"
 #include "parser.h"
 
-// TODO perguntar ao stor se é melhor assim ou com uma struct
 static int req_pipe_fd = -1;
 static int resp_pipe_fd = -1;
 static char req_path[MAX_PIPE_PATH_LENGTH];
@@ -107,7 +106,7 @@ int cloudIst_connect(char const *req_pipe_path, char const *resp_pipe_path,
     ConnectRequest req;
     memset(&req, 0, sizeof(req));
     req.opcode = (char)CONNECT;
-    strcpy(req.req_pipe_path, req_path); // tamanho certo garantido antes
+    strcpy(req.req_pipe_path, req_path); // length already checked above
     strcpy(req.resp_pipe_path, resp_path);
     req.client_id = client_id;
     req.client_pid = getpid();
@@ -189,9 +188,7 @@ int cloudIst_define(VMType vm_type) {
     char opcode = (char)DEFINE;
 
     VMType req_vm_type;
-    memset(&req_vm_type, 0,
-           sizeof(req_vm_type)); // TODO perguntar ao stor se é overkill (= {0})
-                                 // garante o padding
+    memset(&req_vm_type, 0, sizeof(req_vm_type));
     strcpy(req_vm_type.id, vm_type.id);
     strcpy(req_vm_type.input_folder, vm_type.input_folder);
     strcpy(req_vm_type.exec_path, vm_type.exec_path);
@@ -302,8 +299,7 @@ int cloudIst_run(char *reservation_id) {
     }
 
     char res_id[MAX_STRING_SIZE];
-    memset(res_id, 0,
-           sizeof(res_id)); // TODO VERIFICAR COM O STOR SE É OVER KILL (= {0})
+    memset(res_id, 0, sizeof(res_id));
     strncpy(res_id, reservation_id, MAX_STRING_SIZE - 1);
 
     if (write_all(req_pipe_fd, res_id, sizeof(res_id)) == -1) {
@@ -399,7 +395,7 @@ int send_command(ParsedCommand *cmd) {
         if (cloudIst_list_vms()) {
             fprintf(stderr, "Failed to list VMs.\n");
         } else {
-            printf("show list\n"); // TODO isto está sem o \n. Devo acrescentar?
+            printf("show list\n");
         }
         break;
 

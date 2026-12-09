@@ -9,7 +9,8 @@
 #include "constants.h"
 #include "filesystem.h"
 
-static int handle_connect(DataCenter *dc, ConnectRequest *connect_req, Session *session) {
+static int handle_connect(DataCenter *dc, ConnectRequest *connect_req,
+                          Session *session) {
     session->client_id = connect_req->client_id;
     session->client_pid = connect_req->client_pid;
 
@@ -78,13 +79,12 @@ static int handle_reserve(DataCenter *dc, Session *session) {
     if (valid) {
         strncpy(res.id, header.reservation_id, MAX_STRING_SIZE - 1);
         res.items_count = header.items_count;
-        
+
         res.timeout = header.timeout;
         res.client_pid = session->client_pid;
     }
-    // Lê do pipe quer seja válido ou não (de
-    // modo a avançar até ao fim do pipe e estar pronto
-    // para o próximo comando, sem interromper a sessão)
+    // Read all items even if the request is invalid, so the pipe is left
+    // at the start of the next command and the session can go on
     for (size_t i = 0; i < header.items_count; i++) {
         ReserveItem item;
         if (read_all(session->req_fd, &item, sizeof(item)) !=
@@ -92,7 +92,7 @@ static int handle_reserve(DataCenter *dc, Session *session) {
             perror("read error");
             return 1;
         }
-        if (valid) { // Se for válido, insere o item da reserva
+        if (valid) {
             item.vm_type_id[MAX_STRING_SIZE - 1] = '\0';
             strncpy(res.items[i].vm_type_id, item.vm_type_id,
                     MAX_STRING_SIZE - 1);
@@ -134,12 +134,10 @@ static int handle_run(DataCenter *dc, Session *session) {
 }
 
 static int handle_list(DataCenter *dc, Session *session) {
+    // Allocates for the maximum size:
+    // uses more memory but keeps the critical section short
     size_t max_vms = dc->num_servers * MAX_HOSTED_VMS;
-    VMInfo *vms = malloc(
-        max_vms * sizeof(VMInfo)); // TODO Evita ter de fazer wrlock pq tinha de
-                                   // ser exclusivo (ngm mexer para listar
-                                   // tudo)e deixa a secção crítica o mais curta
-                                   // possível, mas usa mais memória
+    VMInfo *vms = malloc(max_vms * sizeof(VMInfo));
     ListHeader header;
     memset(&header, 0, sizeof(header));
 

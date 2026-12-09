@@ -296,123 +296,7 @@ int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms,
     pthread_rwlock_unlock(&dc->lock);
     return 0;
 }
-/* @deprecated
-int datacenter_list(DataCenter *dc) {
-    if (!dc->configured) {
-        fprintf(stderr, "Data Center needs to be configured!\n");
-        return 1;
-    }
-    // Write mode so the state does not change while listing;
-    // stdout/stderr locked so the output of other threads is not mixed with
-the
-    // listing
-    pthread_rwlock_wrlock(&dc->lock);
-    flockfile(stdout);
-    flockfile(stderr);
 
-    printf("=================================== DATA CENTER STATUS "
-           "===================================\n");
-    printf("\n[ PHYSICAL SERVERS ] (%zu total)\n", dc->num_servers);
-    printf("-------------------------------------------------------------------"
-           "-----------------------\n");
-
-    for (size_t i = 0; i < dc->num_servers; i++) {
-        Server server = dc->servers[i];
-
-        Resources used = server.total;
-        resources_sub(&used, server.available);
-
-        printf(" Server #%zu\n", server.id);
-        printf("   ├─ Resources Total     : %6.2f vCPUs | %3zu GB RAM | %3zu
-" "GB Disk\n", server.total.cpu, server.total.ram, server.total.disk);
-        printf("   ├─ Resources Used      : %6.2f vCPUs | %3zu GB RAM | %3zu
-" "GB Disk\n", used.cpu, used.ram, used.disk); printf("   ├─ Resources
-Available : %6.2f vCPUs | %3zu GB RAM | %3zu " "GB Disk\n",
-               server.available.cpu, server.available.ram,
-               server.available.disk);
-        printf("   └─ Hosted VMs (%zu):\n", server.num_hosted_vms);
-
-        if (server.num_hosted_vms == 0) {
-            printf("        (None)\n");
-        } else {
-            for (size_t j = 0; j < server.num_hosted_vms; j++) {
-                VM *vm = server.hosted_vms[j];
-                const char *prefix =
-                    (j == server.num_hosted_vms - 1) ? "└──" : "├──";
-
-                printf("        %s VM ID : %-16s | Type: %-10s | State:
-%-10s", prefix, vm->id, vm->type ? vm->type->id : "Unknown",
-                       vm_state_to_string(vm->state));
-
-                if (vm->state == VM_STATE_RUNNING) {
-                    printf(" | PID: %d", (int)vm->pid);
-                }
-                printf("\n");
-            }
-        }
-        printf("\n");
-    }
-
-    printf("[ DEFINED VM TYPES ] (%zu registered)\n", dc->num_vm_types);
-    printf("-------------------------------------------------------------------"
-           "-----------------------\n");
-    if (dc->num_vm_types == 0) {
-        printf(" (None)\n\n");
-    } else {
-        for (size_t i = 0; i < dc->num_vm_types; i++) {
-            VMType vt = dc->vm_types[i];
-            printf("  * Type ID: %-12s | Requirements: %.2f vCPU, %zu GB
-RAM, "
-                   "%zu GB Disk\n",
-                   vt.id, vt.required.cpu, vt.required.ram,
-vt.required.disk); printf("    ├─ Executable : %s\n", vt.exec_path);
-            printf("    └─ Input Dir  : %s\n\n", vt.input_folder);
-        }
-        printf("\n");
-    }
-
-    printf("[ RESERVATIONS ] (%zu total)\n", dc->num_reservations);
-    printf("-------------------------------------------------------------------"
-           "-----------------------\n");
-    if (dc->num_reservations == 0) {
-        printf(" (None)\n\n");
-    } else {
-        for (size_t i = 0; i < dc->num_reservations; i++) {
-            Reservation res = dc->reservations[i];
-            printf("  * Reservation ID: %-12s | State: %-8s | Total VMs:
-%zu\n", res.id, res_state_to_string(res.state), res.num_vms);
-
-            printf("    ├─ Requested Pairs:\n");
-            for (size_t k = 0; k < res.items_count; k++) {
-                printf("    │    • %-12s : %zu unit(s)\n",
-                       res.items[k].vm_type_id, res.items[k].amount);
-            }
-
-            printf("    └─ Allocated VMs:\n");
-            if (res.num_vms == 0) {
-                printf("         (None)\n");
-            } else {
-                for (size_t k = 0; k < res.num_vms; k++) {
-                    VM *vm = res.vms[k];
-                    const char *prefix = (k == res.num_vms - 1) ? "└──" :
-"├──"; printf("         %s ID: %-15s | Host Server: #%zu\n", prefix, vm->id,
-vm->server->id);
-                }
-            }
-            printf("\n");
-        }
-    }
-
-    printf("================================================================---"
-           "-----------------------\n\n");
-
-    funlockfile(stderr);
-    funlockfile(stdout);
-    pthread_rwlock_unlock(&dc->lock);
-
-    return 0;
-}
-*/
 void datacenter_wait(unsigned int delay_ms) {
     struct timespec delay =
         (struct timespec){delay_ms / 1000, (delay_ms % 1000) * 1000000};
@@ -463,12 +347,12 @@ void datacenter_disconnect(DataCenter *dc, unsigned int client_id) {
 
     pthread_rwlock_unlock(&dc->lock);
 }
-
+/* Handles the expired timeouts: SIGTERM first, then SIGKILL + SIGUSR1.
+ * Must be called with timeout_lock held. */
 static void process_timeouts(DataCenter *dc, struct timespec now) {
     size_t i = 0;
     while (i < dc->num_timeouts) {
         Timeout *t = &dc->timeouts[i];
-
 
         if (compare_time(now, t->when)) {
             i++;
@@ -486,7 +370,7 @@ static void process_timeouts(DataCenter *dc, struct timespec now) {
         else {
             for (size_t j = 0; j < t->num_pids; j++) {
                 pid_t group = -t->pids[j];
-                if (kill(group, 0) == 0) {   // 0 - ainda tem processos vivos
+                if (kill(group, 0) == 0) {  // 0: group still has live processes
                     kill(group, SIGKILL);
                 }
             }

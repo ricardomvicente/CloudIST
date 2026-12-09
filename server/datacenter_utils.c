@@ -546,7 +546,7 @@ const char *res_state_to_string(ReservationState state) {
     }
 }
 
-int compare_time(struct timespec a, struct timespec b) {  // TODO retorna 1 se o tempo a por antes do b (0 caso contrario)
+int compare_time(struct timespec a, struct timespec b) {
     if (a.tv_sec < b.tv_sec || (a.tv_sec == b.tv_sec && a.tv_nsec < b.tv_nsec)) {
         return 1;
     }
@@ -554,11 +554,12 @@ int compare_time(struct timespec a, struct timespec b) {  // TODO retorna 1 se o
 }
 
 void timeout_add(DataCenter *dc, char *reservation_id) {
-    pthread_rwlock_rdlock(&dc->lock);   // TODO por causa disconnect que faz memmove
+    pthread_rwlock_rdlock(&dc->lock);   // disconnect may memmove dc->reservations
     pthread_mutex_lock(&dc->res_lock);
 
     Reservation *res = NULL;
-        // TODO procura pelo id porque as vms já estão a correr logo já podem ter termindado
+    // Look up by id: the VMs are already running and may have ended
+    // (and the reservation may be gone)
     for (size_t i = 0; i < dc->num_reservations; i++) {
         if (res != NULL) {
             break;
@@ -602,7 +603,7 @@ void timeout_add(DataCenter *dc, char *reservation_id) {
 
 void timeout_vm_ended(DataCenter *dc, pid_t pid) {
     pthread_mutex_lock(&dc->timeout_lock);
-    
+
     for (size_t i = 0; i < dc->num_timeouts; i++) {
         Timeout *t = &dc->timeouts[i];
 
@@ -623,7 +624,7 @@ void timeout_vm_ended(DataCenter *dc, pid_t pid) {
                 }
 
                 pthread_mutex_unlock(&dc->timeout_lock);
-                return ;
+                return;
             }
         }
     }

@@ -10,19 +10,19 @@
 #include "protocol.h"
 #include "resources.h"
 
-
 typedef struct {
-    pid_t pids[MAX_RESERVATION_VMS];    // TODO APÓS O SIGTERM A RESERVA PODE JÁ TER SIDO APAGADA
+    pid_t pids[MAX_RESERVATION_VMS]; // Copied: the reservation may already be
+                                     // gone after the SIGTERM
     size_t num_pids;
 
-    size_t client_id;
-    pid_t client_pid;
+    size_t client_id;                // Client that made the reservation
+    pid_t client_pid;                // Gets SIGUSR1 on timeout (0 if it disconnected)
 
-    struct timespec when;       // TODO ESTRUTURA PRECISA PARA O PTHREAD_COND_DWAIT()
+    struct timespec when;            // Absolute time (CLOCK_REALTIME), 
+                                     // needed by pthread_cond_timedwait() 
 
-    int sigterm_sent;
+    int sigterm_sent;                // 1 once SIGTERM was sent
 } Timeout;
-
 
 typedef struct VMType {
     char id[MAX_STRING_SIZE];         // Id of VM type. eg: "V1"
@@ -32,8 +32,7 @@ typedef struct VMType {
 } VMType;
 
 typedef enum {
-    VM_STATE_RESERVED, // placed on a Server, process not started yet (waiting
-                       // for 'A' command)
+    VM_STATE_RESERVED, // placed on a Server, process not started yet (waiting for 'A' command)
     VM_STATE_RUNNING, // process launched (fork()/exec() called), `pid` is valid
     VM_STATE_TERMINATED // wait() called, process finished
 } VMState;
@@ -77,7 +76,7 @@ typedef struct ReservationPair {
 typedef struct Reservation {
     char id[MAX_STRING_SIZE]; // id of reservation.
 
-    size_t timeout;     // timeout in seconds.
+    size_t timeout; // timeout in seconds.
 
     ReservationItem items[MAX_RESERVATIONS_ITEMS]; // List of reservations items
     size_t items_count;
@@ -87,7 +86,7 @@ typedef struct Reservation {
     ReservationState state;       // State of the reservation.
     unsigned int client_id;       // Client that made the reservation.
 
-    pid_t client_pid;           // Process id of the client.
+    pid_t client_pid; // Process id of the client.
 } Reservation;
 
 typedef struct DataCenter {
@@ -99,20 +98,23 @@ typedef struct DataCenter {
 
     Reservation reservations[MAX_RESERVATIONS];
     size_t num_reservations;
-    pthread_mutex_t res_lock; // Protects reservations, num_reservations and the pid/state of the VMs
+    pthread_mutex_t res_lock; // Protects reservations, num_reservations and the
+                              // pid/state of the VMs
 
-    int configured; // Wheter the datacenter is configured or not.
-    size_t local_cores; // Local cores given to CloudIST (used to compute CPULIMIT)
+    int configured; // Whether the datacenter is configured or not.
+    size_t
+        local_cores; // Local cores given to CloudIST (used to compute CPULIMIT)
 
-    pthread_rwlock_t lock; // Read: R, A, waiter, VM release | Write: D, L, stop_waiter
+    pthread_rwlock_t
+        lock; // Read: R, A, waiter, VM release | Write: D, L, stop_waiter, disconnect
 
     int stop_waiter; // Set to 1 by main (in write mode) to end the waiter thread
 
-    Timeout timeouts[MAX_RESERVATIONS];
+    Timeout timeouts[MAX_RESERVATIONS]; // Pending timeouts of running reservations
     size_t num_timeouts;
-    int stop_timeouts;
-    pthread_mutex_t timeout_lock;
-    pthread_cond_t timeout_cond;
+    int stop_timeouts; // Set to 1 by main to end the timeout thread
+    pthread_mutex_t timeout_lock; // Protects timeouts, num_timeouts and stop_timeouts
+    pthread_cond_t timeout_cond;  // Wakes the timeout thread (new timeout or stop)
 } DataCenter;
 
 /**
@@ -139,7 +141,8 @@ void datacenter_destroy(DataCenter *dc);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_configure(DataCenter *dc, size_t num_pcs, Resources *resources, size_t local_cores);
+int datacenter_configure(DataCenter *dc, size_t num_pcs, Resources *resources,
+                         size_t local_cores);
 
 /**
  * Defines a VM for the Data Center
@@ -162,18 +165,8 @@ int datacenter_define_VM(DataCenter *dc, struct VMType *type);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_reserve(DataCenter *dc, Reservation *reservation, unsigned int client_id);
-
-/*@deprecated
- * Lists the current state of the Data Center.
- *
- * @param dc Pointer to a Data Center.
- *
- * @return 0 on success.
- * @return 1 on error.
-
-int datacenter_list(DataCenter *dc);
-*/
+int datacenter_reserve(DataCenter *dc, Reservation *reservation,
+                       unsigned int client_id);
 
 /**
  * Collects information about all VMs currently
@@ -188,7 +181,8 @@ int datacenter_list(DataCenter *dc);
  * @return 0 on success.
  * @return 1 on error.
  */
-int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms, size_t *num_vms);
+int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms,
+                    size_t *num_vms);
 
 /**
  * Executes a reservation, launching the VMs.
@@ -208,7 +202,14 @@ int datacenter_execute(DataCenter *dc, const char *reservation_id);
  */
 void datacenter_wait(unsigned int delay_ms);
 
-/*TODO FAZER COMENTARIOS*/
+/**
+ * Ends a client's session: removes its reservations that are not running
+ * and stops sending it SIGUSR1 on timeouts.
+ * Running reservations and VM types are kept.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param client_id ID of the client that disconnected.
+ */
 void datacenter_disconnect(DataCenter *dc, unsigned int client_id);
 
 /**
@@ -228,10 +229,22 @@ void *waiter_thread_fn(void *arg);
  */
 void stop_waiter(DataCenter *dc);
 
-/* TODO FAZER COMENTÁRIOS */
+/**
+ * Waits until the next timeout expires. Then sends SIGTERM to the VMs of the
+ * reservation and, KILL_DELAY seconds later, SIGKILL to those still alive and
+ * SIGUSR1 to the client. Ends when stop_timeouts is set.
+ *
+ * @param arg Pointer to the Data Center.
+ *
+ * @return NULL.
+ */
 void *timeout_thread_fn(void *arg);
 
-/* TODO FAZER COMENTÁRIOS */
+/**
+ * Tells the timeout thread to end.
+ *
+ * @param dc Pointer to a Data Center.
+ */
 void stop_timeouts(DataCenter *dc);
 
 #endif // DATACENTER__H

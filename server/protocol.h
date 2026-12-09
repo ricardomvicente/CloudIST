@@ -5,7 +5,7 @@
 
 #include "constants.h"
 
-/* Tem de ser igual a client/api.h */
+/* Must match the definitions in client/api.h */
 typedef enum {
     CONNECT = 1,
     DISCONNECT = 2,

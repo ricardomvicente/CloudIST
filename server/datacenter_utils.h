@@ -60,8 +60,13 @@ int reservation_commit(DataCenter *dc, Reservation *reservation);
  */
 Reservation *find_pending_reservation(DataCenter *dc, const char *reservation_id);
 
-
-/*TODO FAZER COMENTARIOS*/
+/**
+ * Removes a VM from the list of VMs hosted by a server.
+ * Must be called with server->lock held.
+ *
+ * @param server Pointer to the Server.
+ * @param vm Pointer to the VM to remove.
+ */
 void server_remove_vm(Server *server, VM *vm);
 
 /**
@@ -175,13 +180,35 @@ void reservation_unlock_servers(DataCenter *dc, Reservation *reservation);
  */
 int reservation_insert(DataCenter *dc, Reservation *reservation);
 
-/* TODO FAZER COMENTÁRIOS */
-int compare_time(struct timespec a, struct timespec b); // retorna 1 se o tempo a por antes do b (0 caso contrario)
+/**
+ * Compares two absolute times.
+ *
+ * @param a First time.
+ * @param b Second time.
+ *
+ * @return 1 if a is before b.
+ * @return 0 otherwise.
+ */
+int compare_time(struct timespec a, struct timespec b);
 
-/* TODO FAZER COMENTÁRIOS */
+/**
+ * Creates the timeout of a reservation that was just started, with the pids
+ * of its running VMs. Does nothing if the reservation no longer exists or
+ * none of its VMs is running.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param reservation_id ID of the reservation.
+ */
 void timeout_add(DataCenter *dc, char *reservation_id);
 
-/* TODO FAZER COMENTÁRIOS */
+/**
+ * Removes a finished VM from its reservation's timeout; when no VMs are
+ * left, removes the timeout. After SIGTERM the timeout is kept, so that the
+ * timeout thread still sends SIGKILL and SIGUSR1. Must be called with res_lock held.
+ *
+ * @param dc Pointer to a Data Center.
+ * @param pid PID of the VM that ended.
+ */
 void timeout_vm_ended(DataCenter *dc, pid_t pid);
 
 #endif // DATACENTER_UTILS__H
