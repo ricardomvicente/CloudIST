@@ -2,7 +2,6 @@
 #define FILESYSTEM__H
 
 #include <stddef.h>
-#include <dirent.h>
 #include <sys/types.h>
 
 /**
@@ -36,24 +35,6 @@ int file_exists(const char *path);
  * @return 1 if the path could not be resolved or the buffer is too small.
  */
 int absolute_path(const char *path, char *buffer, size_t size);
-
-/**
- * Lists the .conf files of a folder in alphabetical order.
- *
- * @param dir_path Folder path.
- * @param namelist Where the list is stored.
- *
- * @return Number of files, or -1 on error.
- */
-int get_conf_files(const char *dir_path, struct dirent ***namelist);
-
-/**
- * Frees the list returned by get_conf_files().
- *
- * @param namelist List of files.
- * @param count Number of files.
- */
-void free_conf_files(struct dirent **namelist, int count);
 
 /**
  * Writes "<dir>/<name>" into buffer.

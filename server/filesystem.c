@@ -48,37 +48,6 @@ int absolute_path(const char *path, char *buffer, size_t size){
   return 0;
 }
 
-/* scandir filter: only names ending in ".conf". */
-static int is_conf_file(const struct dirent *entry) {
-  if (entry == NULL) {
-    return 0;
-  }
-
-  const char *ext = ".conf";
-  size_t name_len = strlen(entry->d_name);
-  size_t ext_len = strlen(ext);
-
-  if (name_len < ext_len) {
-    return 0;
-  }
-
-  return strcmp(entry->d_name + name_len - ext_len, ext) == 0;
-}
-
-int get_conf_files(const char *dir_path, struct dirent ***namelist) {
-  return scandir(dir_path, namelist, is_conf_file, alphasort);
-}
-
-void free_conf_files(struct dirent **namelist, int count) {
-  if (namelist == NULL || count <= 0) {
-    return;
-  }
-  for (int i = 0; i < count; i++) {
-    free(namelist[i]);
-  }
-  free(namelist);
-}
-
 int path_join(char *buffer, size_t size, const char *dir, const char *name) {
   int written = snprintf(buffer, size, "%s/%s", dir, name);
 

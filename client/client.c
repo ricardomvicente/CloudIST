@@ -54,6 +54,12 @@ int main(int argc, char **argv){
       exit(EXIT_FAILURE);
     }
 
+    // By default SIGPIPE kills the process
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("signal error");
+        return 1;
+    }
+
     if (cloudIst_connect(req_pipe_path, resp_pipe_path, register_pipe_path, client_id)) {
         return 1;
     }
@@ -118,10 +124,5 @@ static void sig_handler(int sig) {
         }
 
         timed_out = 1;
-    }
-     // By default SIGPIPE kills the process
-    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
-        perror("signal error");
-        return 1;
     }
 }
