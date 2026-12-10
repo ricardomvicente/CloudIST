@@ -270,14 +270,11 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* Open for reading (blocks until a client opens it for writing) */
-    while (1) {
-        int reg_fd = open(register_fifo_name, O_RDONLY);
-        if (reg_fd == -1) {
-            perror("open error");
-            break;
-        }
-
+    /* Also opened for writing, so read never returns EOF */
+    int reg_fd = open(register_fifo_name, O_RDWR);
+    if (reg_fd == -1) {
+        perror("open error");
+    } else {
         ConnectRequest connect_req;
         ssize_t bytes_read;
         while ((bytes_read =
@@ -293,10 +290,6 @@ int main(int argc, char **argv) {
 
         if (close(reg_fd) == -1) {
             perror("close error");
-        }
-
-        if (bytes_read < 0) {
-            break;
         }
     }
 

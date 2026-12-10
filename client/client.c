@@ -119,4 +119,9 @@ static void sig_handler(int sig) {
 
         timed_out = 1;
     }
+     // By default SIGPIPE kills the process
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("signal error");
+        return 1;
+    }
 }
