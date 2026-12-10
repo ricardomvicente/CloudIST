@@ -47,9 +47,9 @@ fewer than 40 characters.
 
 ```sh
 mkdir -p /tmp/cloudist-demo/inputs
-printf '#!/bin/bash\necho "VM in $(pwd)"\nsleep 1\n' > /tmp/cloudist-demo/quick.sh
-printf '#!/bin/bash\nexec sleep 60\n' > /tmp/cloudist-demo/long.sh
-printf '#!/bin/bash\ntrap "" TERM\nwhile true; do sleep 0.2; done\n' > /tmp/cloudist-demo/stubborn.sh
+printf '#!/bin/sh\necho "VM in $(pwd)"\nsleep 1\n' > /tmp/cloudist-demo/quick.sh
+printf '#!/bin/sh\nexec sleep 60\n' > /tmp/cloudist-demo/long.sh
+printf '#!/bin/sh\ntrap "" TERM\nwhile true; do sleep 0.2; done\n' > /tmp/cloudist-demo/stubborn.sh
 chmod +x /tmp/cloudist-demo/*.sh
 
 # Terminal 1: server with MAX_CLIENTS = 2
