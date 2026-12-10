@@ -359,8 +359,7 @@ static void process_timeouts(DataCenter *dc, struct timespec now) {
         }
         else if (!t->sigterm_sent) {
             for (size_t j = 0; j < t->num_pids; j++) {
-                pid_t group = -t->pids[j];
-                kill(group, SIGTERM);
+                kill(t->pids[j], SIGTERM);
             }
 
             t->sigterm_sent = 1;
@@ -369,9 +368,9 @@ static void process_timeouts(DataCenter *dc, struct timespec now) {
         }
         else {
             for (size_t j = 0; j < t->num_pids; j++) {
-                pid_t group = -t->pids[j];
-                if (kill(group, 0) == 0) {  // 0: group still has live processes
-                    kill(group, SIGKILL);
+                // 0: the VM is still alive
+                if (kill(t->pids[j], 0) == 0) {
+                    kill(t->pids[j], SIGKILL);
                 }
             }
 

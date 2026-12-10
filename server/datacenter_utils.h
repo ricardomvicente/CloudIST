@@ -82,15 +82,14 @@ int prepare_vm_dirs(Reservation *res);
 
 /**
  * Runs in the child process after fork(): sets resource limits (RAM,
- * disk) and execs the VM's workload under cpulimit. Never returns
+ * disk) and execs the VM's workload. Never returns
  * (either execs successfully or calls exit(1) on failure).
  *
  * @param vm Pointer to the VM being spawned.
  * @param vm_path Folder of the VM.
  * @param exec_path Absolute path of the executable.
- * @param limit_str CPU limit for cpulimit.
  */
-void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path, const char *limit_str);
+void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path);
 
 /**
  * Forks one child per VM in the reservation, calling spawn_vm_child()

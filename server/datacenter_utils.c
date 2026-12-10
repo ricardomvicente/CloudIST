@@ -1,6 +1,5 @@
 #include "datacenter_utils.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -411,34 +410,8 @@ int prepare_vm_dirs(Reservation *res) {
     return 0;
 }
 
-/**
- * CPU limit = 100 * vCPU of the VM * LOCAL_CORES / (CPU per server * servers)
- * Result between 1 and 100 * LOCAL_CORES
- */
-static long calc_cpulimit(DataCenter *dc, VM *vm) {
-    double req_vmcpu = vm->type->required.cpu;
-    double dc_cores = (double)dc->local_cores;
-    double total_cpus = vm->server->total.cpu * (double)dc->num_servers;
-    long max_limit = 100 * (long)dc->local_cores;
-
-    long cpu_limit = lround(100 * req_vmcpu * dc_cores / total_cpus);
-
-    if (cpu_limit < 1)
-        cpu_limit = 1;
-    if (cpu_limit > max_limit)
-        cpu_limit = max_limit;
-
-    return cpu_limit;
-}
-
-void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path,
-                    const char *limit_str) {
+void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path) {
     struct rlimit lim;
-
-    if (setpgid(0, 0) == -1) {
-        perror("setgpid error");
-        _exit(127);
-    }
 
     lim.rlim_cur = (rlim_t)vm->type->required.ram << 30; // GB -> bytes
     lim.rlim_max = lim.rlim_cur;
@@ -459,8 +432,7 @@ void spawn_vm_child(VM *vm, const char *vm_path, const char *exec_path,
         _exit(127);
     }
 
-    execlp("cpulimit", "cpulimit", "-q", "-f", "-l", limit_str, "--", exec_path,
-           (char *)NULL);
+    execlp(exec_path, exec_path, (char *)NULL);
 
     perror("execlp error");
     _exit(127);
@@ -472,7 +444,6 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
         char res_path[MAX_PATH_SIZE];
         char vm_path[MAX_PATH_SIZE];
         char exec_path[MAX_PATH_SIZE];
-        char limit_str[MAX_PATH_SIZE];
 
         if (path_join(res_path, sizeof(res_path), VM_BASE_DIR, res->id) != 0 ||
             path_join(vm_path, sizeof(vm_path), res_path, vm->id) != 0) {
@@ -485,8 +456,6 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
             fprintf(stderr, "Failed to resolve executable of VM %s.\n", vm->id);
             return 1;
         }
-
-        snprintf(limit_str, sizeof(limit_str), "%ld", calc_cpulimit(dc, vm));
 
         fflush(stdout);
 
@@ -504,7 +473,7 @@ int spawn_all_vms(DataCenter *dc, Reservation *res, size_t *launched) {
             return 1;
 
         case 0:
-            spawn_vm_child(vm, vm_path, exec_path, limit_str);
+            spawn_vm_child(vm, vm_path, exec_path);
             break;
 
         default:
