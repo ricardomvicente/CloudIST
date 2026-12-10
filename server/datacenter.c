@@ -285,7 +285,7 @@ int datacenter_list(DataCenter *dc, VMInfo *vms, size_t max_vms,
             memset(info, 0, sizeof(VMInfo));
             strncpy(info->vm_id, vm->id, MAX_VM_ID_STRING - 1);
             strncpy(info->vm_type_id, vm->type->id, MAX_STRING_SIZE - 1);
-            info->client_id = (int)vm->client_id;
+            info->client_id = vm->client_id;
             info->server_id = server.id;
             info->vm_state = (char)vm->state;
         }

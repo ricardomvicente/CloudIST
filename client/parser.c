@@ -390,7 +390,7 @@ size_t parse_reserve(int fd, Reservation *reservation, size_t max_pairs){
     return 0;
   }
 
-  if(read_size_t(fd, &tmp.timeout, &delimiter) != 0) {
+  if(read_size_t(fd, &tmp.timeout, &delimiter) != 0 || delimiter != ' ') {
     cleanup(fd, delimiter);
     return 0;
   }
@@ -501,7 +501,7 @@ void parse_cmd(int fd, ParsedCommand* cmd) {
         " > D <TIPO_VM> <DIR_INPUTS> <CAMINHO_EXEC> <RAM> <DISCO> <VCPU>\n"
         "    Define a VM type and its required resources.\n"
         "\n"
-        " > R <ID_RESERVA> [<TIPO_VM> <QTD> <ID_SERVIDOR>]+\n"
+        " > R <ID_RESERVA> <TIMEOUT> [<TIPO_VM> <QTD> <ID_SERVIDOR>]+\n"
         "    Reserve one or more VMs on the specified servers.\n"    
         "\n"
         " > A <ID_RESERVA>\n"

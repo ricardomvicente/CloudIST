@@ -15,7 +15,7 @@ typedef struct {
                                      // gone after the SIGTERM
     size_t num_pids;
 
-    size_t client_id;                // Client that made the reservation
+    unsigned int client_id;                // Client that made the reservation
     pid_t client_pid;                // Gets SIGUSR1 on timeout (0 if it disconnected)
 
     struct timespec when;            // Absolute time (CLOCK_REALTIME), 
