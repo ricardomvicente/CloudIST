@@ -103,7 +103,7 @@ typedef struct DataCenter {
 
     int configured; // Whether the datacenter is configured or not.
     size_t
-        local_cores; // Local cores given to CloudIST (used to compute CPULIMIT)
+        local_cores; // Local cores given to CloudIST
 
     pthread_rwlock_t
         lock; // Read: R, A, waiter, VM release | Write: D, L, stop_waiter, disconnect
