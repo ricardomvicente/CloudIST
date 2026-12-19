@@ -10,7 +10,7 @@
 #include <signal.h>
 #include <errno.h>
 
-static int timed_out = 0;
+static volatile sig_atomic_t timed_out = 0;
 
 void run_commands(int);
 static void sig_handler(int sig);
